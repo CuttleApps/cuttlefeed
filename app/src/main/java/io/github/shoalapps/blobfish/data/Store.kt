@@ -119,6 +119,9 @@ class Store(context: Context) {
     private val _deletedPosts = MutableStateFlow(prefs.getStringSet("deleted-posts", emptySet()).orEmpty().toSet())
     val deletedPosts: StateFlow<Set<String>> = _deletedPosts
 
+    /** The account and post last pinned here, or no post after unpinning. Until then, Bluesky's answers say what's pinned. */
+    val pinned = MutableStateFlow<Pair<String, String?>?>(null)
+
     @Synchronized
     fun rememberDeletedPost(uri: String) {
         val updated = (_deletedPosts.value - uri + uri).toList().takeLast(500).toSet()

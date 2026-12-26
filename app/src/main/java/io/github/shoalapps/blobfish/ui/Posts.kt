@@ -726,6 +726,26 @@ private fun PostMenu(post: Post) {
                 text = { Text("Delete post") },
                 onClick = { open = false; confirming = true },
             )
+            if (canDelete) {
+                // What you changed here counts until Bluesky's own answer catches up.
+                val changed by Graph.store.pinned.collectAsState()
+                val pinned = changed?.takeIf { it.first == post.author.did }?.let { it.second == post.uri } ?: post.pinned
+                DropdownMenuItem(
+                    text = { Text(if (pinned) "Unpin from your profile" else "Pin to your profile") },
+                    leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+                    onClick = {
+                        open = false
+                        val app = context.applicationContext
+                        // Goes on even if you scroll the post away.
+                        Graph.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                            try {
+                                Graph.atp.pinPost(post, !pinned)
+                                toast(app, if (pinned) "Unpinned from your profile" else "Pinned to your profile")
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { toast(app, friendly(e)) }
+                        }
+                    },
+                )
+            }
             // Shown to everyone signed in: where the sign-in doesn't cover messages, the dialog says what to do.
             if (signedIn && !io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(post.uri)) DropdownMenuItem(
                 text = { Text("Send in a message") },

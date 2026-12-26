@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 NOW = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 600))
 TESTER = {"did": "did:plc:tester", "handle": "tester.test", "displayName": "Tess Tester"}
 FRIEND = {"did": "did:plc:friend", "handle": "friend.test", "displayName": "Fran Friend"}
+PROFILE = {"$type": "app.bsky.actor.profile", "displayName": "Tess Tester", "somethingNew": "from another app"}
 seen = []  # what the app asked for, in order
 problems = []  # requests a real server would have refused
 oauth = {}
@@ -270,6 +271,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer({"error": "MethodNotImplemented", "message": "Method Not Implemented"}, 501)
         if name == "com.atproto.repo.uploadBlob":
             return self.answer({"blob": {"$type": "blob", "ref": {"$link": "bafyvideo"}, "mimeType": body["type"], "size": body["size"]}})
+        # The two ways of signing in lead to different accounts.
+        me = "did:web:" + self.headers["Host"] if authorization.startswith("DPoP") else TESTER["did"]
         if name.startswith("chat.bsky.convo."):
             return self.messages(name.rsplit(".", 1)[1], body)
         return self.answer({
@@ -284,7 +287,8 @@ class Handler(BaseHTTPRequestHandler):
                 {"uri": "at://did:plc:friend/app.bsky.graph.follow/1", "cid": "n1", "author": FRIEND, "reason": "follow", "record": {"$type": "app.bsky.graph.follow", "createdAt": NOW}, "isRead": bool(notices_seen), "indexedAt": NOW, "labels": []}]},
             "com.atproto.repo.createRecord": {"uri": "at://did:plc:tester/record/1", "cid": "new", "validationStatus": "valid"},
             "com.atproto.repo.putRecord": {"uri": "at://did:plc:tester/record/1", "cid": "new", "validationStatus": "valid"},
-            "app.bsky.feed.getAuthorFeed": {"feed": [{"post": FIRST}]},
+            "app.bsky.feed.getAuthorFeed": {"feed": [{"post": post(9, "A post of my own", uri=f"at://{me}/app.bsky.feed.post/9", author={**TESTER, "did": me})}, {"post": FIRST}]},
+            "com.atproto.repo.getRecord": {"uri": "at://did:plc:tester/app.bsky.actor.profile/self", "cid": "profile1", "value": PROFILE} if "app.bsky.actor.profile" in self.path else {},
         }.get(name, {}))
 
     def lemmy(self, name, body):
