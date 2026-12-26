@@ -16,6 +16,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -135,7 +136,8 @@ private fun FeedHeader(info: FeedInfo, nav: Nav, onSignIn: () -> Unit) {
             info.likes > 0 -> likes(info.likes)
             else -> null
         }
-        if (count != null) Text(count, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        if (info.type == "list") TextButton(onClick = { nav.people("list", info.uri) }) { Text(count ?: "People on this list") }
+        else if (count != null) Text(count, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         if (!info.working) Text("This feed's server isn't answering at the moment, so it may not load.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
         if (!info.moderation) FeedButtons(info.type, info.uri, info.name, onSignIn, Modifier.padding(top = 8.dp))
     }

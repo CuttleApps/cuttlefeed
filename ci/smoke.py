@@ -653,6 +653,41 @@ def pin():
     asked("the post taken off", lambda m, p, b: p.endswith("putRecord") and record(b) and "pinnedPost" not in record(b))
 
 
+def lists():
+    """Takes someone off a list, makes a new one with them on it, and deletes a list."""
+    adb(f"am force-stop {PKG}")
+    launch("https://bsky.app/profile/friend.test")
+    tap("More options")
+    tap("Add to lists")
+    see("Lists with @")
+    tap("Pretend pals")
+    def gone(b):
+        return [(w["collection"], w["rkey"]) for w in b.get("writes", []) if w["$type"].endswith("#delete")]
+    asked("off the list", lambda m, p, b: p.endswith("applyWrites") and gone(b) == [("app.bsky.graph.listitem", "7")])
+    tap("New list")
+    write("List name", "Gardeners")
+    tap("Create")
+    asked("the new list", lambda m, p, b: p.endswith("putRecord") and b["collection"] == "app.bsky.graph.list" and b["record"]["name"] == "Gardeners" and b["record"]["purpose"].endswith("#curatelist"))
+    asked("someone on it", lambda m, p, b: p.endswith("putRecord") and b["collection"] == "app.bsky.graph.listitem" and "/app.bsky.graph.list/" in b["record"]["list"] and b["record"]["subject"])
+    see("Gardeners", exact=True)
+    shot("lists-dialog")
+    tap("Done")
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Feeds")
+    see("Pretend pals", exact=True, scroll=True)
+    shot("lists")
+    tap("Pretend pals")
+    tap("1 person")
+    see("People on this list")
+    see("Fran Friend")
+    tap("Back")
+    tap("Back")
+    tap("Delete Pretend pals", scroll=True)
+    tap("Delete", exact=True)
+    asked("the list deleted, with its people", lambda m, p, b: p.endswith("applyWrites") and gone(b) == [("app.bsky.graph.listitem", "7"), ("app.bsky.graph.list", "1")])
+
+
 def real_podcast():
     """Finds, plays and downloads a podcast from the real world. Other people's servers can be down, so this only reports."""
     try:
@@ -846,6 +881,7 @@ def main():
                                ("Two Lemmy accounts", lemmy_accounts, False),
                                ("Phone notifications", phone_notifications, False),
                                ("Pinning a post", pin, False),
+                               ("Lists of people", lists, False),
                                ("A real podcast", real_podcast, False)):
         print(f"== {name}", flush=True)
         settle(60)

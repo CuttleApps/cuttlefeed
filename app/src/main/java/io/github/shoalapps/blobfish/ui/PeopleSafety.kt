@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Block
@@ -205,6 +206,8 @@ internal fun ProfileMenu(p: Profile, nav: Nav, isMe: Boolean) {
     var reporting by remember(a.did, owner) { mutableStateOf(false) }
     if (owner != null && blocking) BlockDialog(a, owner) { blocking = false }
     if (owner != null && reporting) ReportDialog(a, null, owner) { reporting = false }
+    var listing by remember(a.did, owner) { mutableStateOf(false) }
+    if (owner != null && listing) ListsDialog(a, owner) { listing = false }
     // An account whose handle has stopped working is still reachable by its DID.
     val working = a.handle != "handle.invalid" && !a.handle.startsWith("did:")
     Box {
@@ -232,6 +235,11 @@ internal fun ProfileMenu(p: Profile, nav: Nav, isMe: Boolean) {
                 text = { Text(if (isMe) "Search your posts" else "Search their posts") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 onClick = { open = false; nav.search("from:${a.handle} ") },
+            )
+            if (!twitter && owner != null) DropdownMenuItem(
+                text = { Text("Add to lists") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) },
+                onClick = { open = false; listing = true },
             )
             if (!twitter && !isMe) {
                 val muted = relations.muted(a)

@@ -78,6 +78,7 @@ import coil3.compose.AsyncImage
 import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.Author
 import io.github.shoalapps.blobfish.data.knownFollowers
+import io.github.shoalapps.blobfish.data.listMembers
 import io.github.shoalapps.blobfish.data.Profile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -100,6 +101,7 @@ fun PeopleScreen(kind: String, actor: String, nav: Nav, onBack: () -> Unit) {
             when (kind) {
                 "followers" -> Graph.atp.followers(actor, c)
                 "known" -> Graph.atp.knownFollowers(actor, c)
+                "list" -> Graph.atp.listMembers(actor, c)
                 else -> Graph.atp.follows(actor, c)
             }
         }
@@ -136,7 +138,7 @@ fun PeopleScreen(kind: String, actor: String, nav: Nav, onBack: () -> Unit) {
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                title = { Text(when (kind) { "followers" -> "Followers"; "known" -> "Followers you know"; else -> "Following" }) },
+                title = { Text(when (kind) { "followers" -> "Followers"; "known" -> "Followers you know"; "list" -> "People on this list"; else -> "Following" }) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
             )
         },
@@ -146,7 +148,7 @@ fun PeopleScreen(kind: String, actor: String, nav: Nav, onBack: () -> Unit) {
                 item(key = "search") {
                     OutlinedTextField(
                         query, { query = it },
-                        placeholder = { Text(if (kind == "follows") "Search following" else "Search followers") },
+                        placeholder = { Text(when (kind) { "follows" -> "Search following"; "list" -> "Search this list"; else -> "Search followers" }) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null) },
                         trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear search") } },
                         singleLine = true,
@@ -174,7 +176,7 @@ fun PeopleScreen(kind: String, actor: String, nav: Nav, onBack: () -> Unit) {
                 when {
                     vm.loading -> item { CenterLoading() }
                     vm.error != null && vm.items.isEmpty() -> item { Message(vm.error!!, "Try again") { vm.refresh() } }
-                    vm.items.isEmpty() -> item { Message(when (kind) { "followers" -> "No followers yet"; "known" -> "No one you follow follows them"; else -> "Not following anyone yet" }) }
+                    vm.items.isEmpty() -> item { Message(when (kind) { "followers" -> "No followers yet"; "known" -> "No one you follow follows them"; "list" -> "No one is on this list yet. Add people from the menu on their profile."; else -> "Not following anyone yet" }) }
                     shown.isEmpty() && !vm.hasMore -> item { Message(if (q.isNotEmpty()) "No one matches \"${query.trim()}\"" else "No one here") }
                     else -> items(shown, key = { it.did }) { a ->
                         PersonCard(
