@@ -180,4 +180,22 @@ class RssTest {
         assertEquals(emptyList<RssArticle>(), state.search("soup paris"))
         assertEquals(emptyList<RssArticle>(), state.search("  "))
     }
+
+    @Test fun podcastsComeFromAppleWithTheirOwnFeeds() {
+        val body = "\n\n\n{\"resultCount\":3,\"results\":[" +
+            "{\"kind\":\"podcast\",\"collectionId\":1,\"collectionName\":\"A & B\",\"artistName\":\"Someone\",\"feedUrl\":\"https://feeds.example.com/ab\",\"artworkUrl100\":\"https://img.example.com/1.jpg\"}," +
+            "{\"kind\":\"podcast\",\"collectionName\":\"Only on Apple\"}," +
+            "{\"kind\":\"podcast\",\"collectionName\":\"Twice\",\"feedUrl\":\"https://feeds.example.com/ab\"}]}"
+        assertEquals(listOf(FoundPodcast("A & B", "Someone", "https://feeds.example.com/ab", "https://img.example.com/1.jpg")), PodcastDirectory.read(body))
+        assertEquals(emptyList<FoundPodcast>(), PodcastDirectory.read("{\"resultCount\":0,\"results\":[]}"))
+        assertTrue(runCatching { PodcastDirectory.read("<html>") }.exceptionOrNull() is FeedProblem)
+        assertTrue(PodcastDirectory.search("tea & cake").endsWith("term=tea+%26+cake"))
+    }
+
+    @Test fun appleLinksLeadToTheDirectory() {
+        assertEquals("https://itunes.apple.com/lookup?entity=podcast&id=152249110&country=gb", PodcastDirectory.lookup("https://podcasts.apple.com/gb/podcast/radiolab/id152249110?i=1000"))
+        assertEquals("https://itunes.apple.com/lookup?entity=podcast&id=152249110", PodcastDirectory.lookup("https://podcasts.apple.com/podcast/id152249110"))
+        assertNull(PodcastDirectory.lookup("https://example.com/podcast/id152249110"))
+        assertNull(PodcastDirectory.lookup("https://podcasts.apple.com/gb/browse"))
+    }
 }

@@ -1,5 +1,9 @@
 [
   {
+    "title": "Find podcasts by name",
+    "body": "Under Feeds, RSS, tap Find podcasts and type a name. Links from Apple Podcasts work as well: paste one where you'd add a website."
+  },
+  {
     "title": "Download episodes",
     "body": "Keep podcast episodes on your phone and listen without a connection. The button is beside Listen to this episode, and downloaded episodes get their own list next to Starred."
   },
