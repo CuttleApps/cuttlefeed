@@ -125,6 +125,7 @@ class BlueskyParse(
             bookmarked = o["viewer"].obj?.get("bookmarked").bool == true,
             threadMuted = o["viewer"].obj?.get("threadMuted").bool == true,
             embeddingDisabled = o["viewer"].obj?.get("embeddingDisabled").bool == true,
+            pinned = o["viewer"].obj?.get("pinned").bool == true,
             myLike = recordState("app.bsky.feed.like", o.str("uri").orEmpty(), o["viewer"].obj.str("like")),
             myRepost = recordState("app.bsky.feed.repost", o.str("uri").orEmpty(), o["viewer"].obj.str("repost")),
             replyRoot = record["reply"].obj?.get("root").obj?.let { r -> Ref(r.str("uri") ?: return@let null, r.str("cid") ?: return@let null) },

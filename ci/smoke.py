@@ -624,6 +624,35 @@ def podcast():
     shot("podcast-list")
 
 
+def pin():
+    """Pins one of your own posts and takes it off again, leaving the rest of the profile as it was."""
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("You")
+    def menu():
+        """Opens the menu of the post, which may still be below the screen."""
+        for _ in range(8):
+            _, _, top = see("A post of my own", scroll=True)
+            below = [n for n in nodes() if n[0] == "More" and n[2] > top]
+            if below:
+                _, x, y = min(below, key=lambda n: n[2])
+                adb(f"input tap {x} {y}")
+                time.sleep(1.5)
+                return
+            adb("input swipe 540 1300 540 900 300")
+            time.sleep(1)
+        fail("the post has no menu")
+    def record(b):
+        return b["record"] if b.get("collection") == "app.bsky.actor.profile" and b.get("swapRecord") == "profile1" and b["record"].get("somethingNew") else {}
+    menu()
+    shot("pin")
+    tap("Pin to your profile")
+    asked("the pinned post", lambda m, p, b: p.endswith("putRecord") and record(b).get("pinnedPost") == {"uri": "at://did:plc:tester/app.bsky.feed.post/9", "cid": "cid9"})
+    menu()
+    tap("Unpin from your profile")
+    asked("the post taken off", lambda m, p, b: p.endswith("putRecord") and record(b) and "pinnedPost" not in record(b))
+
+
 def real_podcast():
     """Finds, plays and downloads a podcast from the real world. Other people's servers can be down, so this only reports."""
     try:
@@ -816,6 +845,7 @@ def main():
                                ("Writing on Lemmy", lemmy_write, False),
                                ("Two Lemmy accounts", lemmy_accounts, False),
                                ("Phone notifications", phone_notifications, False),
+                               ("Pinning a post", pin, False),
                                ("A real podcast", real_podcast, False)):
         print(f"== {name}", flush=True)
         settle(60)

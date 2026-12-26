@@ -111,6 +111,8 @@ data class Post(
     val threadMuted: Boolean = false,
     /** Its author doesn't allow quotes from you. */
     val embeddingDisabled: Boolean = false,
+    /** It's yours, and stays at the top of your profile. */
+    val pinned: Boolean = false,
 ) {
     val hasMedia get() = images.isNotEmpty() || media.isNotEmpty() || card != null
 }
@@ -693,7 +695,25 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
      * Saves your profile: reads the current record, changes only what's given (null leaves a field
      * as it is) and writes it back, so fields this app doesn't know about are kept.
      */
-    suspend fun updateProfile(displayName: String? = null, description: String? = null, avatar: JsonObject? = null, banner: JsonObject? = null) {
+    suspend fun updateProfile(displayName: String? = null, description: String? = null, avatar: JsonObject? = null, banner: JsonObject? = null) = changeProfile { record ->
+        displayName?.let { record["displayName"] = JsonPrimitive(it) }
+        description?.let { record["description"] = JsonPrimitive(it) }
+        avatar?.let { record["avatar"] = it }
+        banner?.let { record["banner"] = it }
+    }
+
+    /** Keeps one of your posts at the top of your profile, in place of any other, or takes it off. */
+    suspend fun pinPost(post: Post, on: Boolean) {
+        val s = requireSession()
+        require(post.uri.startsWith("at://${s.did}/app.bsky.feed.post/")) { "This post belongs to another account" }
+        changeProfile { record ->
+            if (on) record["pinnedPost"] = buildJsonObject { put("uri", post.uri); put("cid", post.cid) }
+            else if (record["pinnedPost"].obj.str("uri") == post.uri) record.remove("pinnedPost")
+        }
+        store.pinned.value = s.did to post.uri.takeIf { on }
+    }
+
+    private suspend fun changeProfile(change: (MutableMap<String, JsonElement>) -> Unit) {
         val s = requireSession()
         // Edits start from the profile as it is on Bluesky now, never from a saved copy or a blank one.
         if (!Graph.offline.available()) throw AtpException(503, "Connect to the internet to edit your profile. Nothing was changed.")
@@ -705,10 +725,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
             null
         }
         val record = (current?.get("value").obj ?: buildJsonObject { put("\$type", "app.bsky.actor.profile") }).toMutableMap()
-        displayName?.let { record["displayName"] = JsonPrimitive(it) }
-        description?.let { record["description"] = JsonPrimitive(it) }
-        avatar?.let { record["avatar"] = it }
-        banner?.let { record["banner"] = it }
+        change(record)
         // Sent now rather than queued, so you hear straight away if it didn't save.
         try {
             call("POST", "com.atproto.repo.putRecord", sendQueued = true, body = buildJsonObject {
