@@ -59,7 +59,7 @@ private fun Atp.parseFeed(o: JsonObject): FeedInfo? = FeedInfo(
     labels = labels(o),
 )
 
-private fun Atp.parseList(o: JsonObject): FeedInfo? = FeedInfo(
+internal fun Atp.parseList(o: JsonObject): FeedInfo? = FeedInfo(
     type = "list",
     uri = o.str("uri") ?: return null,
     name = o.str("name")?.takeIf { it.isNotBlank() } ?: "List",

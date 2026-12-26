@@ -83,6 +83,11 @@ def lemmy_post(vote=0):
     }
 
 
+def a_list(owner):
+    return {"uri": f"at://{owner}/app.bsky.graph.list/1", "cid": "l1", "name": "Pretend pals", "purpose": "app.bsky.graph.defs#curatelist", "listItemCount": 1,
+            "creator": {**TESTER, "did": owner}, "indexedAt": NOW, "labels": []}
+
+
 ARTICLES = ["The first article"]  # the test adds another later
 
 
@@ -287,6 +292,11 @@ class Handler(BaseHTTPRequestHandler):
                 {"uri": "at://did:plc:friend/app.bsky.graph.follow/1", "cid": "n1", "author": FRIEND, "reason": "follow", "record": {"$type": "app.bsky.graph.follow", "createdAt": NOW}, "isRead": bool(notices_seen), "indexedAt": NOW, "labels": []}]},
             "com.atproto.repo.createRecord": {"uri": "at://did:plc:tester/record/1", "cid": "new", "validationStatus": "valid"},
             "com.atproto.repo.putRecord": {"uri": "at://did:plc:tester/record/1", "cid": "new", "validationStatus": "valid"},
+            "app.bsky.graph.getListsWithMembership": {"listsWithMembership": [
+                {"list": a_list(me), "listItem": {"uri": f"at://{me}/app.bsky.graph.listitem/7", "subject": FRIEND}}]},
+            "app.bsky.graph.getLists": {"lists": [a_list(me)]},
+            "app.bsky.graph.getList": {"list": a_list(me), "items": [{"uri": f"at://{me}/app.bsky.graph.listitem/7", "subject": FRIEND}]},
+            "app.bsky.feed.getListFeed": {"feed": [{"post": FIRST}]},
             "app.bsky.feed.getAuthorFeed": {"feed": [{"post": post(9, "A post of my own", uri=f"at://{me}/app.bsky.feed.post/9", author={**TESTER, "did": me})}, {"post": FIRST}]},
             "com.atproto.repo.getRecord": {"uri": "at://did:plc:tester/app.bsky.actor.profile/self", "cid": "profile1", "value": PROFILE} if "app.bsky.actor.profile" in self.path else {},
         }.get(name, {}))

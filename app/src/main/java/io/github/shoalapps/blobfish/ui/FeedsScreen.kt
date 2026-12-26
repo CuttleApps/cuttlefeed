@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -80,8 +81,11 @@ import io.github.shoalapps.blobfish.data.FeedInfo
 import io.github.shoalapps.blobfish.data.SavedFeeds
 import io.github.shoalapps.blobfish.data.SavedFeedsSync
 import io.github.shoalapps.blobfish.data.compact
+import io.github.shoalapps.blobfish.data.createList
+import io.github.shoalapps.blobfish.data.deleteList
 import io.github.shoalapps.blobfish.data.discoverFeeds
 import io.github.shoalapps.blobfish.data.feedInfos
+import io.github.shoalapps.blobfish.data.myLists
 import io.github.shoalapps.common.ui.LocalisedIcon as Icon
 import io.github.shoalapps.common.ui.LocalisedText as Text
 import kotlinx.coroutines.CancellationException
@@ -150,6 +154,13 @@ private fun MyFeeds(nav: Nav, onDiscover: () -> Unit) {
         if (items != null && wanted != null) value = FeedDetails(wanted, Graph.atp.feedInfos(items))
     }
     fun change(edit: SavedFeeds.Edit) = changeFeeds(context, edit)
+    // Your own lists, saved as feeds or not. If they can't be read, the feeds above still can.
+    var lists by remember(owner) { mutableStateOf<List<FeedInfo>?>(null) }
+    LaunchedEffect(owner, loads) {
+        if (owner != null && loads > 0) try { lists = Graph.atp.myLists(owner) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+    }
+    var naming by remember(owner) { mutableStateOf(false) }
+    var deleting by remember(owner) { mutableStateOf<FeedInfo?>(null) }
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -195,7 +206,53 @@ private fun MyFeeds(nav: Nav, onDiscover: () -> Unit) {
             item(key = "discover") {
                 TextButton(onClick = onDiscover, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) { Text("Find more feeds") }
             }
+            lists?.let { mine ->
+                item(key = "lists") { FeedSection("Your lists", "The posts of people you choose. Open one to pin it to Home.", false) }
+                items(mine, key = { "mine " + it.uri }) { list ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClickLabel = "Open feed") { nav.feed(list.uri) }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FeedPicture(list.avatar, 40.dp)
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            Text(list.name, localise = false, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            FeedCaption(if (list.moderation) "Moderation list" else if (list.members == 1) "1 person" else "${compact(list.members)} people")
+                        }
+                        IconButton(onClick = { deleting = list }) { Icon(Icons.Rounded.Delete, "Delete ${list.name}") }
+                    }
+                }
+                item(key = "new list") {
+                    TextButton(onClick = { naming = true }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) { Text("New list") }
+                }
+            }
         }
+    }
+    if (naming && owner != null) NewListDialog(onDismiss = { naming = false }) { name ->
+        naming = false
+        changeLists(context) {
+            val uri = Graph.atp.createList(name, owner)
+            // Bluesky takes a moment to list it itself.
+            lists = listOf(FeedInfo("list", uri, name, null, null, null)) + lists.orEmpty()
+        }
+    }
+    deleting?.let { list ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete this list?") },
+            text = { Text("${list.name} will be deleted from Bluesky for everyone. The people on it stay as they are.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    if (owner != null) changeLists(context) {
+                        Graph.atp.deleteList(list.uri, owner)
+                        lists = lists?.filterNot { it.uri == list.uri }
+                        // Otherwise it would stay behind as an empty tab.
+                        if (SavedFeedsSync.state.value.items.orEmpty().any { it.uri == list.uri }) change(SavedFeeds.Edit.Remove("list", list.uri))
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
     }
     removing?.let { (item, name) ->
         AlertDialog(
