@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -34,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -56,8 +59,10 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import io.github.shoalapps.blobfish.AppLanguage
+import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.PodcastPlaces
 import io.github.shoalapps.blobfish.PodcastService
+import io.github.shoalapps.blobfish.data.Episodes
 import io.github.shoalapps.blobfish.data.RssArticle
 import io.github.shoalapps.common.ui.LocalisedIcon as Icon
 import io.github.shoalapps.common.ui.LocalisedText as Text
@@ -112,8 +117,8 @@ internal object Podcast {
         places.keepOnly(keep + article.key)
         key = article.key; title = article.title; feed = feedTitle
         playing = true; loading = true; failed = false; position = places[article.key]; length = 0
-        // Android refuses unprotected addresses, and nearly every podcast server answers on both.
-        val address = Uri.parse(article.audio.orEmpty().replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://"))
+        Graph.episodes.keepOnly(keep + article.key)
+        val address = Graph.episodes.file(article.key)?.let(Uri::fromFile) ?: Uri.parse(Episodes.address(article.audio.orEmpty()))
         val item = MediaItem.Builder().setMediaId(article.key)
             .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(address).build())
             .setMediaMetadata(MediaMetadata.Builder().setTitle(article.title).setArtist(feedTitle).setArtworkUri(picture?.let(Uri::parse)).build())
@@ -233,9 +238,12 @@ internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: Stri
     }
     if (Podcast.key != article.key) {
         val stopped = remember(article.key, Podcast.key) { PodcastPlaces(context)[article.key] }
-        FilledTonalButton(onClick = { Podcast.play(context, article, feedTitle, picture, keep()) }, modifier = Modifier.padding(bottom = 16.dp)) {
-            Icon(Icons.Rounded.PlayArrow, null)
-            Text(if (stopped > 0) "Carry on from ${clock(stopped)}" else "Listen to this episode", modifier = Modifier.padding(start = 8.dp))
+        Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalButton(onClick = { Podcast.play(context, article, feedTitle, picture, keep()) }) {
+                Icon(Icons.Rounded.PlayArrow, null)
+                Text(if (stopped > 0) "Carry on from ${clock(stopped)}" else "Listen to this episode", modifier = Modifier.padding(start = 8.dp))
+            }
+            DownloadButton(article)
         }
         return
     }
@@ -275,6 +283,7 @@ internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: Stri
                         }
                     }
                 }
+                DownloadButton(article)
                 if (Podcast.playing) androidx.compose.foundation.layout.Box {
                     val left = Podcast.stopsAt?.let { ((it - SystemClock.uptimeMillis()).coerceAtLeast(1) + 59_999) / 60_000 }
                     TextButton(onClick = { timers = true }) { Text(if (left == null) "Sleep timer" else "Stops in $left min") }
@@ -289,6 +298,35 @@ internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: Stri
                 TextButton(onClick = elsewhere) { Text("Open in another app") }
             }
         }
+    }
+}
+
+/** Keeps an episode on the phone, or shows how that's going. */
+@Composable
+private fun DownloadButton(article: RssArticle) {
+    val audio = article.audio ?: return
+    val context = LocalContext.current
+    val coming by Graph.episodes.coming.collectAsState()
+    val here by Graph.episodes.here.collectAsState()
+    val failed by Graph.episodes.failed.collectAsState()
+    val name = remember(article.key) { Graph.episodes.name(article.key) }
+    val share = coming[article.key]
+    var menu by remember(article.key) { mutableStateOf(false) }
+    LaunchedEffect(article.key in failed) { if (article.key in failed) { toast(context, AppLanguage.translate("Couldn't download this episode.")); Graph.episodes.told(article.key) } }
+    when {
+        share != null -> {
+            val label = AppLanguage.text("Stop the download")
+            IconButton(onClick = { Graph.episodes.remove(context, article.key) }, modifier = Modifier.semantics { contentDescription = label }) {
+                if (share > 0f) CircularProgressIndicator(progress = { share }, modifier = Modifier.size(24.dp), strokeWidth = 2.dp) else CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+        }
+        name in here -> androidx.compose.foundation.layout.Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = MaterialTheme.colorScheme.primary) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Remove download") }, onClick = { menu = false; Graph.episodes.remove(context, article.key) })
+            }
+        }
+        else -> IconButton(onClick = { Graph.episodes.download(context, article.key, audio) }) { Icon(Icons.Rounded.Download, "Download") }
     }
 }
 
