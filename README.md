@@ -19,7 +19,7 @@ that take on your wallpaper's colours.
 - Unread badge, grouped notifications and optional phone notifications, direct messages included, checked on Bluesky and Lemmy directly
 - Bluesky direct messages: send posts to friends, chats, requests, reactions, muting and leaving
 - RSS, Atom and JSON feeds: add any website, read articles in a clean reader, whole even when the feed only gives the opening lines, star and search them, get phone notifications from the feeds you choose, and import or export your list (OPML)
-- Podcasts from those feeds, streamed or downloaded, with the screen off too, at the speed you like and with a sleep timer, carrying on where you stopped
+- Podcasts, found by name or from those feeds, streamed or downloaded, with the screen off too, at the speed you like and with a sleep timer, carrying on where you stopped
 - Lemmy: browse communities on any server without an account, or sign in to post, vote, save, subscribe and reply, with as many accounts as you like. Replies to you show in Notifications, and Search finds communities
 - One Home for all of it, newest first, or one source at a time
 - Videos to swipe through full screen, from Bluesky's video feed or the people you follow
@@ -38,7 +38,7 @@ Every push to `main` builds a signed release. Install `CuttleFeed.apk` from the 
 
 ## Privacy
 
-No servers, analytics or ads. The app talks to Bluesky (and your own PDS when signed in), X (x.com) if you use the X tab, the websites whose feeds you add, websites you link to while writing a post (for the preview), the Lemmy server you choose, and, once a day,
+No servers, analytics or ads. The app talks to Bluesky (and your own PDS when signed in), X (x.com) if you use the X tab, the websites whose feeds you add, websites you link to while writing a post (for the preview), Apple's podcast directory if you search for a podcast or paste a link from there, the Lemmy server you choose, and, once a day,
 asks GitHub whether there's a newer version. Your sessions, feeds and articles are stored only on your phone. Direct messages go between the app and Bluesky, through your own server, and aren't kept on the phone. Pictures in posts and articles come straight from wherever they're hosted.
 
 ## Licence

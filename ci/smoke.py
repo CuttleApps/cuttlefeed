@@ -467,6 +467,17 @@ def rss():
     tap("Add feed")
     see("Pretend News")
     shot("rss-feeds")
+    tap("Find podcasts")
+    see("What you type is looked up")
+    write("Podcast name", "radiolab")
+    tap("Search", exact=True)
+    # The real directory, which may be down or unreachable from here, so what it says decides nothing.
+    time.sleep(10)
+    shown = [n[0] for n in nodes() if n[0]]
+    print(f"(the podcast directory: {shown[:12]})", flush=True)
+    shot("find-podcasts")
+    tap("Cancel")
+    see("Pretend News")
 
 
 def lemmy():

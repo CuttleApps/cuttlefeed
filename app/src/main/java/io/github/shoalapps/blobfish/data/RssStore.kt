@@ -144,6 +144,11 @@ class RssStore(private val dir: File, private val now: () -> Long = System::curr
     suspend fun add(typed: String, folder: String = ""): Found {
         val address = WebAddress.typed(typed) ?: throw FeedProblem("That doesn't look like a web address.")
         load()
+        // Apple's page about a podcast doesn't say where its feed is, but its directory does.
+        PodcastDirectory.lookup(address)?.let { ask ->
+            val podcast = withContext(Dispatchers.IO) { PodcastDirectory.read(fetch(ask, null, null).body.orEmpty()) }.firstOrNull() ?: throw FeedProblem("That podcast doesn't have a feed of its own.")
+            return add(podcast.feed, folder)
+        }
         _state.value.feed(address)?.let { return Found.Added(it) }
         val answer = withContext(Dispatchers.IO) { fetch(address, null, null) }
         val body = answer.body.orEmpty()
@@ -159,6 +164,9 @@ class RssStore(private val dir: File, private val now: () -> Long = System::curr
         }
         throw FeedProblem("No feed found there. Try the address of the feed itself.")
     }
+
+    /** Podcasts with this name, from Apple's directory. */
+    suspend fun podcasts(name: String): List<FoundPodcast> = withContext(Dispatchers.IO) { PodcastDirectory.read(fetch(PodcastDirectory.search(name), null, null).body.orEmpty()) }
 
     private suspend fun follow(answer: RssAnswer, parsed: ParsedFeed, folder: String): RssFeed {
         val feed = RssFeed(answer.url, parsed.title, parsed.site, parsed.picture, folder, answer.etag, answer.modified, now())

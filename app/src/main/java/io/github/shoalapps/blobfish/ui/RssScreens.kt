@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.shoalapps.blobfish.Graph
+import io.github.shoalapps.blobfish.data.FoundPodcast
 import io.github.shoalapps.blobfish.data.HtmlReading
 import io.github.shoalapps.blobfish.data.Opml
 import io.github.shoalapps.blobfish.data.ReadingBlock
@@ -342,6 +344,53 @@ private fun TextSizeButton() {
     }
 }
 
+/** Podcasts by name. Nothing is asked until you press Search. */
+@Composable
+private fun FindPodcasts(onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var asked by rememberSaveable { mutableStateOf("") }
+    var round by remember { mutableIntStateOf(0) }
+    var found by remember { mutableStateOf<List<FoundPodcast>?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(asked, round) {
+        found = null; problem = null
+        if (asked.isBlank()) return@LaunchedEffect
+        try { found = Graph.rss.podcasts(asked) } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = friendly(e) }
+    }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun search() { if (name.isNotBlank()) { focus.clearFocus(); asked = name.trim(); round++ } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Find podcasts") },
+        text = {
+            Column {
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Podcast name") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { search() }))
+                val podcasts = found
+                when {
+                    problem != null -> Text(problem.orEmpty(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp))
+                    asked.isBlank() -> Text("What you type is looked up in Apple's podcast directory. No account is needed.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
+                    podcasts == null -> CenterLoading()
+                    podcasts.isEmpty() -> Text("No podcasts with that name.", modifier = Modifier.padding(top = 16.dp))
+                    else -> LazyColumn(Modifier.padding(top = 8.dp)) {
+                        items(podcasts, key = { it.feed }) { p ->
+                            Row(Modifier.fillMaxWidth().clickable { onPick(p.feed) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AsyncImage(p.picture, null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
+                                Column(Modifier.padding(start = 12.dp)) {
+                                    Text(p.title, localise = false, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    p.author?.let { Text(it, localise = false, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { search() }) { Text("Search") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
 /** The RSS tab on the Feeds screen: add, sort and remove feeds, or bring them from another reader. */
 @Composable
 internal fun RssManage(nav: Nav) {
@@ -352,6 +401,7 @@ internal fun RssManage(nav: Nav) {
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var several by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var finding by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<RssFeed?>(null) }
     var removing by remember { mutableStateOf<RssFeed?>(null) }
     // The feed whose bell you've just turned on, while Android asks about notifications.
@@ -396,6 +446,10 @@ internal fun RssManage(nav: Nav) {
                     TextButton(onClick = { importing.launch(arrayOf("*/*")) }) { Text("Import") }
                     if (state.feeds.isNotEmpty()) TextButton(onClick = { exporting.launch("cuttlefeed.opml") }) { Text("Export") }
                 }
+                OutlinedButton(onClick = { finding = true }, modifier = Modifier.padding(top = 4.dp)) {
+                    Icon(Icons.Rounded.Podcasts, null, Modifier.size(18.dp))
+                    Text("Find podcasts", modifier = Modifier.padding(start = 8.dp))
+                }
             }
         }
         state.feeds.groupBy { it.folder }.toSortedMap().forEach { (folder, feeds) ->
@@ -432,6 +486,7 @@ internal fun RssManage(nav: Nav) {
             }
         }
     }
+    if (finding) FindPodcasts(onDismiss = { finding = false }) { finding = false; add(it) }
     several?.let { feeds ->
         AlertDialog(
             onDismissRequest = { several = null },
