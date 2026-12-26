@@ -283,7 +283,7 @@
   "Download failed ({0})": "Download failed ({0})",
   "Downloaded": "Downloaded",
   "Downloading": "Downloading",
-  "Downloading a long podcast episode carries on when you leave the app, and a notification shows how far it is.": "Downloading a long podcast episode carries on when you leave the app, and a notification shows how far it is.",
+  "Downloading a long podcast episode carries on when you leave the app, and if you allow notifications, one shows how far it is.": "Downloading a long podcast episode carries on when you leave the app, and if you allow notifications, one shows how far it is.",
   "Downloading update… {0}%": "Downloading update… {0}%",
   "Downvote": "Downvote",
   "Drafts": "Drafts",

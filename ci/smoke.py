@@ -601,28 +601,7 @@ def podcast():
     print(f"ok: it carried on at {at} ms", flush=True)
     tap("Close", exact=True)
     see("Carry on from")
-    pretend_servers.slow.set()
-    try:
-        tap("Download")
-        see("Stop the download", exact=True)
-        adb("input keyevent KEYCODE_HOME")
-        for _ in range(20):
-            service = adb(f"dumpsys activity services {PKG}/androidx.work.impl.foreground.SystemForegroundService")
-            shade = adb("dumpsys notification --noredact")
-            if "isForeground=true" in service and "episode-downloads" in shade and "android.progress=Integer (50)" in shade:
-                break
-            time.sleep(1)
-        else:
-            print(service[:2000], re.findall(r"android\.progress\S*=.*", shade), flush=True)
-            fail("the download doesn't carry on outside the app with a notification")
-        print("ok: it goes on downloading outside the app", flush=True)
-        adb("cmd statusbar expand-notifications")
-        time.sleep(2)
-        shot("podcast-downloading")
-        adb("cmd statusbar collapse")
-    finally:
-        pretend_servers.slow.clear()
-    launch()
+    tap("Download")
     see("Downloaded", exact=True, seconds=60)
     shot("podcast-downloaded")
     def asks():
@@ -875,6 +854,41 @@ def phone_notifications():
     see("A message while closed")
 
 
+def download_outside():
+    """An episode that takes its time, with the app closed. After the notifications, which have Android's permission by now."""
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("RSS")
+    tap("All articles")
+    tap("The first article")
+    tap("Downloaded")
+    tap("Remove download")
+    see("Download", exact=True)
+    pretend_servers.slow.set()
+    try:
+        tap("Download")
+        see("Stop the download", exact=True)
+        adb("input keyevent KEYCODE_HOME")
+        for _ in range(30):
+            service = adb(f"dumpsys activity services {PKG}/androidx.work.impl.foreground.SystemForegroundService")
+            shade = adb("dumpsys notification --noredact")
+            if "isForeground=true" in service and "episode-downloads" in shade and "android.progress=Integer (50)" in shade:
+                break
+            time.sleep(1)
+        else:
+            print(service[:2000], re.findall(r"android\.progress\S*=.*", shade), flush=True)
+            fail("the download doesn't carry on outside the app with a notification")
+        print("ok: it goes on downloading outside the app", flush=True)
+        adb("cmd statusbar expand-notifications")
+        time.sleep(2)
+        shot("podcast-downloading")
+        adb("cmd statusbar collapse")
+    finally:
+        pretend_servers.slow.clear()
+    launch()
+    see("Downloaded", exact=True, seconds=60)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     trust_this_computer()
@@ -901,6 +915,7 @@ def main():
                                ("Writing on Lemmy", lemmy_write, False),
                                ("Two Lemmy accounts", lemmy_accounts, False),
                                ("Phone notifications", phone_notifications, False),
+                               ("Downloading outside the app", download_outside, False),
                                ("Pinning a post", pin, False),
                                ("Lists of people", lists, False),
                                ("A real podcast", real_podcast, False)):
