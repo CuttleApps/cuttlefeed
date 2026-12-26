@@ -117,6 +117,8 @@ def episode(seconds=120, rate=8000):
 
 
 EPISODE = episode()
+# While this is set, an episode stops halfway and waits.
+slow = threading.Event()
 
 
 def feed(base):
@@ -206,7 +208,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/story":
             return self.answer(STORY, kind="text/html; charset=utf-8")
         if path == "/episode.wav":
-            return self.answer(EPISODE, kind="audio/wav")
+            if not slow.is_set():
+                return self.answer(EPISODE, kind="audio/wav")
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(EPISODE)))
+            self.end_headers()
+            self.wfile.write(EPISODE[:len(EPISODE) // 2])
+            self.wfile.flush()
+            while slow.is_set():
+                time.sleep(0.2)
+            return self.wfile.write(EPISODE[len(EPISODE) // 2:])
         if path == "/page":
             return self.answer(PAGE, kind="text/html; charset=utf-8")
         if path == "/picture.png":

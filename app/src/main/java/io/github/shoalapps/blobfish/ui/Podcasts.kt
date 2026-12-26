@@ -326,7 +326,7 @@ private fun DownloadButton(article: RssArticle) {
                 DropdownMenuItem(text = { Text("Remove download") }, onClick = { menu = false; Graph.episodes.remove(context, article.key) })
             }
         }
-        else -> IconButton(onClick = { Graph.episodes.download(context, article.key, audio) }) { Icon(Icons.Rounded.Download, "Download") }
+        else -> IconButton(onClick = { Graph.episodes.download(context, article.key, article.title, audio) }) { Icon(Icons.Rounded.Download, "Download") }
     }
 }
 

@@ -1,21 +1,30 @@
 package io.github.shoalapps.blobfish.data
 
 import android.content.Context
+import android.content.pm.ServiceInfo
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import io.github.shoalapps.blobfish.Alerts
 import io.github.shoalapps.blobfish.Graph
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -41,11 +50,11 @@ class Episodes(private val dir: File, private val http: OkHttpClient) {
     /** The episode's file, if it's been downloaded. */
     fun file(key: String): File? = File(dir, name(key)).takeIf { it.isFile }
 
-    fun download(context: Context, key: String, audio: String) {
+    fun download(context: Context, key: String, title: String, audio: String) {
         _failed.update { it - key }
         _coming.update { it + (key to 0f) }
         val request = OneTimeWorkRequestBuilder<EpisodeWorker>()
-            .setInputData(workDataOf(KEY to key, ADDRESS to address(audio)))
+            .setInputData(workDataOf(KEY to key, TITLE to title, ADDRESS to address(audio)))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresStorageNotLow(true).build())
             .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.SECONDS).build()
         WorkManager.getInstance(context).enqueueUniqueWork(name(key), ExistingWorkPolicy.REPLACE, request)
@@ -116,6 +125,7 @@ class Episodes(private val dir: File, private val http: OkHttpClient) {
 
     companion object {
         internal const val KEY = "key"
+        internal const val TITLE = "title"
         internal const val ADDRESS = "address"
         private const val PART = ".part"
 
@@ -130,7 +140,11 @@ class EpisodeWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val key = inputData.getString(Episodes.KEY) ?: return Result.failure()
         val address = inputData.getString(Episodes.ADDRESS) ?: return Result.failure()
         return try {
-            Graph.episodes.fetch(key, address)
+            coroutineScope {
+                val showing = launch { show(key, inputData.getString(Episodes.TITLE).orEmpty()) }
+                Graph.episodes.fetch(key, address)
+                showing.cancel()
+            }
             Result.success()
         } catch (_: IOException) {
             if (runAttemptCount < 3) Result.retry() else { Graph.episodes.gaveUp(key); Result.failure() }
@@ -138,6 +152,21 @@ class EpisodeWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             // Not an address at all.
             Graph.episodes.gaveUp(key)
             Result.failure()
+        }
+    }
+
+    /** Says how far it is in a notification. With one, Android lets it take longer than ten minutes. */
+    private suspend fun show(key: String, title: String) {
+        Graph.episodes.coming.map { it[key] ?: 0f }.distinctUntilChanged().collect { share ->
+            try {
+                setForeground(ForegroundInfo(Graph.episodes.name(key).hashCode(), Alerts.downloading(applicationContext, key, title, share), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IllegalStateException) {
+                // Android doesn't allow it for one that starts while the app is closed. It downloads without.
+            }
+            // Android drops notifications that change more often.
+            delay(1000)
         }
     }
 }
