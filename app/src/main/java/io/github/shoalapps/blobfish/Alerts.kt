@@ -39,6 +39,7 @@ object Alerts {
     private const val RSS_BUNDLE = "rss"
     private const val CHAT_CHANNEL = "bluesky-messages"
     private const val CHAT_BUNDLE = "chat"
+    private const val DOWNLOAD_CHANNEL = "episode-downloads"
     private const val MOST_AT_ONCE = 6
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -192,6 +193,19 @@ object Alerts {
             val summary = AppLanguage.translate(if (notices.size == 1) "1 new notification" else "${notices.size} new notifications")
             manager.notify("$LEMMY_BUNDLE-summary", 0, builder(context, LEMMY_CHANNEL, LEMMY_BUNDLE, "blobfish://lemmy", summary).setGroupSummary(true).build())
         }
+    }
+
+    /** An episode on its way to the phone, from 0 to 1. Tapping it opens the episode, where it can be stopped. */
+    fun downloading(context: Context, key: String, title: String, share: Float): android.app.Notification {
+        NotificationManagerCompat.from(context).createNotificationChannel(
+            NotificationChannel(DOWNLOAD_CHANNEL, AppLanguage.translate("Episode downloads"), android.app.NotificationManager.IMPORTANCE_LOW),
+        )
+        return builder(context, DOWNLOAD_CHANNEL, DOWNLOAD_CHANNEL, "blobfish://article?key=${Uri.encode(key)}", title)
+            .setContentText(AppLanguage.translate("Downloading"))
+            .setProgress(100, (share * 100).toInt(), share == 0f)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setGroup(null).setAutoCancel(false).setOngoing(true).setOnlyAlertOnce(true)
+            .build()
     }
 
     private fun builder(context: Context, channel: String, bundle: String, link: String, title: String): NotificationCompat.Builder {
