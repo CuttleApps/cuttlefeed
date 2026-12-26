@@ -588,6 +588,27 @@ def podcast():
     print(f"ok: it carried on at {at} ms", flush=True)
     tap("Close", exact=True)
     see("Carry on from")
+    tap("Download")
+    see("Downloaded", exact=True, seconds=60)
+    shot("podcast-downloaded")
+    def asks():
+        return len([1 for _, p, _ in pretend_servers.seen if p == "/episode.wav"])
+    before = asks()
+    tap("Carry on from", exact=False)
+    see("Pause", exact=True)
+    time.sleep(3)
+    playing, at = state()
+    if playing != 3 or at < 30_000:
+        fail(f"the downloaded episode isn't playing (state {playing}, {at} ms)")
+    if asks() > before:
+        fail("a downloaded episode was fetched again")
+    print("ok: it plays from the phone", flush=True)
+    tap("Close", exact=True)
+    tap("Back")
+    tap("Unread")
+    tap("Downloaded")
+    see("The first article")
+    shot("podcast-list")
 
 
 def lemmy_extras():

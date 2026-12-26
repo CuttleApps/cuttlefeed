@@ -1,5 +1,9 @@
 [
   {
+    "title": "Download episodes",
+    "body": "Keep podcast episodes on your phone and listen without a connection. The button is beside Listen to this episode, and downloaded episodes get their own list next to Starred."
+  },
+  {
     "title": "Search your articles",
     "body": "Search now looks through the articles from your RSS feeds too, by title, opening lines, author or website. It works offline."
   },

@@ -7,12 +7,12 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -133,10 +133,14 @@ internal fun RssList(nav: Nav, feed: String? = null, tab: String? = null) {
     if (tab != null) OnTabReselected(tab) { if (!list.glideToTop()) refresh(true) }
     // An article you've just read keeps its place until you refresh, rather than vanishing under your finger.
     val seen = remember(show, round, feed) { mutableSetOf<String>() }
-    val articles = remember(state, show, round, feed) {
+    // Episodes kept on the phone, to find them again without a connection.
+    val files by Graph.episodes.here.collectAsState()
+    if (show == "downloaded" && files.isEmpty()) show = "unread"
+    val articles = remember(state, show, round, feed, files) {
         state.articles.filter { a -> (feed == null || a.feed == feed) && when (show) {
             "starred" -> a.key in state.starred
             "all" -> true
+            "downloaded" -> a.audio != null && Graph.episodes.name(a.key) in files
             else -> a.key !in state.read || a.key in seen
         } }.also { shown -> if (show == "unread") shown.forEach { seen += it.key } }
     }
@@ -145,15 +149,17 @@ internal fun RssList(nav: Nav, feed: String? = null, tab: String? = null) {
         LazyColumn(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 680.dp), state = list, contentPadding = PaddingValues(bottom = 96.dp)) {
             item(key = "filters") {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    listOf("unread" to "Unread", "all" to "All articles", "starred" to "Starred").forEach { (key, label) -> FilterChip(selected = show == key, onClick = { show = key }, label = { Text(label) }) }
-                    Spacer(Modifier.weight(1f))
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOfNotNull("unread" to "Unread", "all" to "All articles", "starred" to "Starred", ("downloaded" to "Downloaded").takeIf { files.isNotEmpty() })
+                            .forEach { (key, label) -> FilterChip(selected = show == key, onClick = { show = key }, label = { Text(label) }) }
+                    }
                     if (unread.isNotEmpty()) IconButton(onClick = { rss(context) { setRead(unread, true) }; toast(context, io.github.shoalapps.blobfish.AppLanguage.translate("Marked as read")) }) { Icon(Icons.Rounded.DoneAll, "Mark all as read") }
                 }
             }
             when {
                 !state.loaded -> item(key = "loading") { CenterLoading() }
                 state.feeds.isEmpty() -> item(key = "none") { Message("No RSS feeds yet. Add a website you like to read.", "Add a feed") { nav.sources("rss") } }
-                articles.isEmpty() -> item(key = "empty") { Message(when (show) { "starred" -> "Star an article to keep it here."; "all" -> "No articles yet"; else -> "You've read everything" }) }
+                articles.isEmpty() -> item(key = "empty") { Message(when (show) { "starred" -> "Star an article to keep it here."; "all" -> "No articles yet"; "downloaded" -> "No downloaded episodes from this feed"; else -> "You've read everything" }) }
             }
             items(articles, key = { it.key }) { RssRow(it, nav) }
         }
