@@ -538,13 +538,15 @@ def one_home():
     see("Paragraph five of the story")
 
 
+def media_state():
+    """What Android's own media controls show for the app: whether it plays, and where it is."""
+    part = adb("dumpsys media_session").split(f"package={PKG}", 1)
+    found = re.search(r"state=PlaybackState \{state=(?:\w+\()?(\d+)\)?, position=(\d+)", part[1]) if len(part) > 1 else None
+    return (int(found[1]), int(found[2])) if found else (0, 0)
+
+
 def podcast():
     """Plays an episode with the screen off, then stops the app and carries on from the same place."""
-    def state():
-        """What Android's own media controls show for the app: whether it plays, and where it is."""
-        part = adb("dumpsys media_session").split(f"package={PKG}", 1)
-        found = re.search(r"state=PlaybackState \{state=(?:\w+\()?(\d+)\)?, position=(\d+)", part[1]) if len(part) > 1 else None
-        return (int(found[1]), int(found[2])) if found else (0, 0)
     adb(f"am force-stop {PKG}")
     launch()
     tap("RSS")
@@ -570,7 +572,7 @@ def podcast():
         time.sleep(15)
         if awake():
             fail("the screen didn't go off")
-        playing, _ = state()
+        playing, _ = media_state()
         if playing != 3:
             print(adb("dumpsys media_session")[:3000], flush=True)
             fail(f"the episode stopped with the screen off (state {playing})")
@@ -593,7 +595,7 @@ def podcast():
     tap("Carry on from", exact=False)
     see("Pause", exact=True)
     time.sleep(3)
-    _, at = state()
+    _, at = media_state()
     if at < 30_000:
         fail(f"it started again at {at} ms")
     print(f"ok: it carried on at {at} ms", flush=True)
@@ -608,7 +610,7 @@ def podcast():
     tap("Carry on from", exact=False)
     see("Pause", exact=True)
     time.sleep(3)
-    playing, at = state()
+    playing, at = media_state()
     if playing != 3 or at < 30_000:
         fail(f"the downloaded episode isn't playing (state {playing}, {at} ms)")
     if asks() > before:
@@ -620,6 +622,35 @@ def podcast():
     tap("Downloaded")
     see("The first article")
     shot("podcast-list")
+
+
+def real_podcast():
+    """Finds, plays and downloads a podcast from the real world. Other people's servers can be down, so this only reports."""
+    try:
+        adb(f"am force-stop {PKG}")
+        launch()
+        tap("Feeds")
+        tap("RSS")
+        tap("Find podcasts")
+        write("Podcast name", "radiolab")
+        tap("Search", exact=True)
+        tap("WNYC Studios")
+        see("Radiolab", exact=True, seconds=90)
+        time.sleep(3)
+        tap("Radiolab")
+        see("All articles")
+        shot("real-podcast-feed")
+        adb("input tap 400 600")
+        tap("Listen to this episode")
+        see("Pause", exact=True, seconds=60)
+        time.sleep(10)
+        print(f"(a real episode: state and place {media_state()})", flush=True)
+        shot("real-podcast")
+        tap("Download")
+        see("Downloaded", exact=True, seconds=240)
+        print("(a real episode downloaded)", flush=True)
+    except Failed as e:
+        print(f"(the real podcast: {e}; on screen: {[n[0] for n in nodes() if n[0]][:25]})", flush=True)
 
 
 def lemmy_extras():
@@ -784,7 +815,8 @@ def main():
                                ("Lemmy in Notifications and Search", lemmy_extras, False),
                                ("Writing on Lemmy", lemmy_write, False),
                                ("Two Lemmy accounts", lemmy_accounts, False),
-                               ("Phone notifications", phone_notifications, False)):
+                               ("Phone notifications", phone_notifications, False),
+                               ("A real podcast", real_podcast, False)):
         print(f"== {name}", flush=True)
         settle(60)
         sh("adb", "logcat", "-b", "crash", "-c")
