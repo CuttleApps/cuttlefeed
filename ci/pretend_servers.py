@@ -271,6 +271,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer({"error": "MethodNotImplemented", "message": "Method Not Implemented"}, 501)
         if name == "com.atproto.repo.uploadBlob":
             return self.answer({"blob": {"$type": "blob", "ref": {"$link": "bafyvideo"}, "mimeType": body["type"], "size": body["size"]}})
+        # The two ways of signing in lead to different accounts.
+        me = "did:web:" + self.headers["Host"] if authorization.startswith("DPoP") else TESTER["did"]
         if name.startswith("chat.bsky.convo."):
             return self.messages(name.rsplit(".", 1)[1], body)
         return self.answer({
@@ -285,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
                 {"uri": "at://did:plc:friend/app.bsky.graph.follow/1", "cid": "n1", "author": FRIEND, "reason": "follow", "record": {"$type": "app.bsky.graph.follow", "createdAt": NOW}, "isRead": bool(notices_seen), "indexedAt": NOW, "labels": []}]},
             "com.atproto.repo.createRecord": {"uri": "at://did:plc:tester/record/1", "cid": "new", "validationStatus": "valid"},
             "com.atproto.repo.putRecord": {"uri": "at://did:plc:tester/record/1", "cid": "new", "validationStatus": "valid"},
-            "app.bsky.feed.getAuthorFeed": {"feed": [{"post": post(9, "A post of my own", uri="at://did:plc:tester/app.bsky.feed.post/9", author=TESTER)}, {"post": FIRST}]},
+            "app.bsky.feed.getAuthorFeed": {"feed": [{"post": post(9, "A post of my own", uri=f"at://{me}/app.bsky.feed.post/9", author={**TESTER, "did": me})}, {"post": FIRST}]},
             "com.atproto.repo.getRecord": {"uri": "at://did:plc:tester/app.bsky.actor.profile/self", "cid": "profile1", "value": PROFILE} if "app.bsky.actor.profile" in self.path else {},
         }.get(name, {}))
 

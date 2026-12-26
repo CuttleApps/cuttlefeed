@@ -647,7 +647,7 @@ def pin():
     menu()
     shot("pin")
     tap("Pin to your profile")
-    asked("the pinned post", lambda m, p, b: p.endswith("putRecord") and record(b).get("pinnedPost") == {"uri": "at://did:plc:tester/app.bsky.feed.post/9", "cid": "cid9"})
+    asked("the pinned post", lambda m, p, b: p.endswith("putRecord") and record(b).get("pinnedPost") == {"uri": f"at://{b['repo']}/app.bsky.feed.post/9", "cid": "cid9"})
     menu()
     tap("Unpin from your profile")
     asked("the post taken off", lambda m, p, b: p.endswith("putRecord") and record(b) and "pinnedPost" not in record(b))
