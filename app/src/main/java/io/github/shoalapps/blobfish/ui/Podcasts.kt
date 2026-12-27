@@ -20,9 +20,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -66,7 +70,10 @@ import io.github.shoalapps.blobfish.data.Episodes
 import io.github.shoalapps.blobfish.data.RssArticle
 import io.github.shoalapps.common.ui.LocalisedIcon as Icon
 import io.github.shoalapps.common.ui.LocalisedText as Text
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The episode that's playing or paused, as the screens see it. [PodcastService] does the playing. Main thread only. */
 internal object Podcast {
@@ -88,12 +95,20 @@ internal object Podcast {
     private val stop = Runnable { controller?.pause() }
     private var controller: MediaController? = null
     private var connecting = false
+    private var files: kotlinx.coroutines.Job? = null
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = show(player)
     }
 
     private fun show(player: Player) {
+        // It goes on to the next one by itself, or with the button in Android's own controls.
+        player.currentMediaItem?.let { now ->
+            if (key != null && key != now.mediaId) {
+                key = now.mediaId; title = now.mediaMetadata.title?.toString().orEmpty(); feed = now.mediaMetadata.artist?.toString().orEmpty()
+            }
+            Graph.upNext.set(after(player).map { it.mediaId })
+        }
         val ended = player.playbackState == Player.STATE_ENDED
         failed = player.playerError != null
         playing = player.playWhenReady && !ended && !failed
@@ -110,23 +125,54 @@ internal object Podcast {
         length = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
     }
 
-    fun play(context: Context, article: RssArticle, feedTitle: String, picture: String?, keep: Set<String>) {
+    private fun after(player: Player) = (player.currentMediaItemIndex + 1 until player.mediaItemCount).map(player::getMediaItemAt)
+
+    private fun item(article: RssArticle): MediaItem {
+        val from = Graph.rss.state.value.feed(article.feed)
+        val address = Graph.episodes.file(article.key)?.let(Uri::fromFile) ?: Uri.parse(Episodes.address(article.audio.orEmpty()))
+        return MediaItem.Builder().setMediaId(article.key)
+            .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(address).build())
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(article.title).setArtist(from?.title.orEmpty()).setArtworkUri((article.picture ?: from?.picture)?.let(Uri::parse)).build())
+            .build()
+    }
+
+    /** What's up next, without episodes that have left their feeds. */
+    private fun queue(): List<MediaItem> {
+        val articles = Graph.rss.state.value
+        return Graph.upNext.keys.value.mapNotNull { articles.article(it) }.filter { it.audio != null }.map(::item)
+    }
+
+    /** Tells the player about changes to what's up next, or to where an episode is now. */
+    private fun requeue() {
+        val player = controller ?: return
+        if (player.mediaItemCount == 0) return
+        val queue = queue()
+        val same = { items: List<MediaItem> -> items.map { it.mediaId to it.requestMetadata.mediaUri } }
+        if (same(after(player)) != same(queue)) player.replaceMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount, queue)
+    }
+
+    fun changeQueue(change: io.github.shoalapps.blobfish.data.UpNext.() -> Unit) { Graph.upNext.change(); requeue() }
+
+    fun next() { controller?.run { seekToNextMediaItem(); play() } }
+
+    fun play(context: Context, article: RssArticle) {
         val app = context.applicationContext
+        val articles = Graph.rss.state.value
+        val feedTitle = articles.feed(article.feed)?.title.orEmpty()
+        val keep = articles.articles.mapTo(HashSet()) { it.key }
+        Graph.upNext.remove(article.key)
         val places = PodcastPlaces(app)
         save(places)
         places.keepOnly(keep + article.key)
         key = article.key; title = article.title; feed = feedTitle
         playing = true; loading = true; failed = false; position = places[article.key]; length = 0
         Graph.episodes.keepOnly(keep + article.key)
-        val address = Graph.episodes.file(article.key)?.let(Uri::fromFile) ?: Uri.parse(Episodes.address(article.audio.orEmpty()))
-        val item = MediaItem.Builder().setMediaId(article.key)
-            .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(address).build())
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(article.title).setArtist(feedTitle).setArtworkUri(picture?.let(Uri::parse)).build())
-            .build()
+        // An episode that arrives on the phone while it waits is played from there.
+        if (files == null) files = CoroutineScope(Dispatchers.Main).launch { Graph.episodes.here.collect { requeue() } }
         connect(app) { player ->
             // Something else may have been picked while the player was starting.
             if (key != article.key) return@connect
-            player.setMediaItem(item, places[article.key])
+            player.setMediaItems(listOf(item(article)) + queue(), 0, places[article.key])
             player.setPlaybackSpeed(places.speed)
             player.prepare()
             player.play()
@@ -162,7 +208,10 @@ internal object Podcast {
         when {
             failed -> { player.prepare(); player.play() }
             playing -> player.pause()
-            else -> { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() }
+            player.playbackState != Player.STATE_ENDED -> player.play()
+            // Something may have been lined up since the last one ended.
+            player.hasNextMediaItem() -> next()
+            else -> { player.seekTo(0); player.play() }
         }
     }
 
@@ -230,7 +279,7 @@ private fun PlayIcon() = when {
 
 /** An episode's controls at the top of its article. */
 @Composable
-internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: String?, keep: () -> Set<String>, elsewhere: () -> Unit) {
+internal fun EpisodePlayer(article: RssArticle, elsewhere: () -> Unit) {
     val context = LocalContext.current
     DisposableEffect(article.key) {
         Podcast.onScreen = article.key
@@ -239,9 +288,13 @@ internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: Stri
     if (Podcast.key != article.key) {
         val stopped = remember(article.key, Podcast.key) { PodcastPlaces(context)[article.key] }
         Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalButton(onClick = { Podcast.play(context, article, feedTitle, picture, keep()) }) {
+            FilledTonalButton(onClick = { Podcast.play(context, article) }) {
                 Icon(Icons.Rounded.PlayArrow, null)
                 Text(if (stopped > 0) "Carry on from ${clock(stopped)}" else "Listen to this episode", modifier = Modifier.padding(start = 8.dp))
+            }
+            val waits = article.key in Graph.upNext.keys.collectAsState().value
+            IconButton(onClick = { Podcast.changeQueue { if (waits) remove(article.key) else add(article.key) } }) {
+                if (waits) Icon(Icons.AutoMirrored.Rounded.PlaylistAddCheck, "Remove from Up next", tint = MaterialTheme.colorScheme.primary) else Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to Up next")
             }
             DownloadButton(article)
         }
@@ -251,6 +304,7 @@ internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: Stri
     var scrubbing by remember { mutableStateOf<Float?>(null) }
     var speeds by remember { mutableStateOf(false) }
     var timers by remember { mutableStateOf(false) }
+    val waiting by Graph.upNext.keys.collectAsState()
     val length = Podcast.length
     val at = scrubbing?.let { (it * length).toLong() } ?: Podcast.position
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
@@ -270,6 +324,7 @@ internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: Stri
                 IconButton(onClick = { Podcast.skip(-10_000) }) { Icon(Icons.Rounded.Replay10, "Back 10 seconds") }
                 FilledIconButton(onClick = Podcast::toggle, modifier = Modifier.padding(horizontal = 8.dp).size(56.dp)) { PlayIcon() }
                 IconButton(onClick = { Podcast.skip(30_000) }) { Icon(Icons.Rounded.Forward30, "Forward 30 seconds") }
+                if (waiting.isNotEmpty()) IconButton(onClick = Podcast::next) { Icon(Icons.Rounded.SkipNext, "Next episode") }
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 IconButton(onClick = { Podcast.close(context) }) { Icon(Icons.Rounded.Close, "Close") }
             }
@@ -297,6 +352,24 @@ internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: Stri
                 Text("Couldn't play this episode.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
                 TextButton(onClick = elsewhere) { Text("Open in another app") }
             }
+            UpNextList(waiting)
+        }
+    }
+}
+
+/** The episodes that follow this one. Tap one to play it now. */
+@Composable
+private fun UpNextList(waiting: List<String>) {
+    val context = LocalContext.current
+    val articles by Graph.rss.state.collectAsState()
+    val episodes = remember(waiting, articles) { waiting.mapNotNull { articles.article(it) } }
+    if (episodes.isEmpty()) return
+    Text("Up next", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    episodes.forEachIndexed { i, episode ->
+        Row(Modifier.fillMaxWidth().clickable { Podcast.play(context, episode) }, verticalAlignment = Alignment.CenterVertically) {
+            Text(episode.title, localise = false, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+            if (i > 0) IconButton(onClick = { Podcast.changeQueue { up(episode.key) } }) { Icon(Icons.Rounded.KeyboardArrowUp, "Move ${episode.title} up") }
+            IconButton(onClick = { Podcast.changeQueue { remove(episode.key) } }) { Icon(Icons.Rounded.Close, "Remove from Up next") }
         }
     }
 }

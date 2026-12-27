@@ -124,7 +124,7 @@ slow = threading.Event()
 def feed(base):
     sound = f'<enclosure url="{base}/episode.wav" type="audio/wav" length="{len(EPISODE)}"/>'
     items = "".join(f"""<item><guid>{a}</guid><title>{a}</title><link>{base}/story</link><pubDate>{time.strftime('%a, %d %b %Y %H:%M:%S GMT', time.gmtime())}</pubDate>
-<description>&lt;p&gt;Words inside the &lt;b&gt;article&lt;/b&gt;&lt;/p&gt;</description>{sound if a == ARTICLES[0] else ""}</item>""" for a in ARTICLES)
+<description>&lt;p&gt;Words inside the &lt;b&gt;article&lt;/b&gt;&lt;/p&gt;</description>{sound}</item>""" for a in ARTICLES)
     return f"""<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Pretend News</title><link>https://example.com/</link>{items}</channel></rss>"""
 
 
@@ -298,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
             "app.bsky.feed.getPostThread": {"thread": {"$type": "app.bsky.feed.defs#threadViewPost", "post": FIRST, "replies": [
                 {"$type": "app.bsky.feed.defs#threadViewPost", "post": post(3, "A reply in the thread"), "replies": []}]}},
             "app.bsky.actor.getPreferences": {"preferences": []},
-            "app.bsky.actor.getProfile": {**TESTER, "description": "A pretend profile", "followersCount": 1, "followsCount": 2, "postsCount": 3, "viewer": {}, "labels": []},
+            "app.bsky.actor.getProfile": {**TESTER, "description": "A pretend profile", "followersCount": 1, "followsCount": 2, "postsCount": 3, "viewer": {"following": "at://did:plc:tester/app.bsky.graph.follow/3"} if "friend.test" in self.path else {}, "labels": []},
             "app.bsky.notification.getUnreadCount": {"count": 0 if notices_seen else 2},
             "app.bsky.notification.listNotifications": {"notifications": [
                 {"uri": "at://did:plc:friend/app.bsky.graph.follow/1", "cid": "n1", "author": FRIEND, "reason": "follow", "record": {"$type": "app.bsky.graph.follow", "createdAt": NOW}, "isRead": bool(notices_seen), "indexedAt": NOW, "labels": []}]},

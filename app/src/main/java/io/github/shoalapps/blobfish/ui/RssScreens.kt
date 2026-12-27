@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
@@ -137,9 +139,11 @@ internal fun RssList(nav: Nav, feed: String? = null, tab: String? = null) {
     val seen = remember(show, round, feed) { mutableSetOf<String>() }
     // Episodes kept on the phone, to find them again without a connection.
     val files by Graph.episodes.here.collectAsState()
-    if (show == "downloaded" && files.isEmpty()) show = "unread"
-    val articles = remember(state, show, round, feed, files) {
-        state.articles.filter { a -> (feed == null || a.feed == feed) && when (show) {
+    val waiting by Graph.upNext.keys.collectAsState()
+    if (show == "downloaded" && files.isEmpty() || show == "next" && waiting.isEmpty()) show = "unread"
+    val articles = remember(state, show, round, feed, files, waiting) {
+        if (show == "next") waiting.mapNotNull { state.article(it) }.filter { feed == null || it.feed == feed }
+        else state.articles.filter { a -> (feed == null || a.feed == feed) && when (show) {
             "starred" -> a.key in state.starred
             "all" -> true
             "downloaded" -> a.audio != null && Graph.episodes.name(a.key) in files
@@ -152,7 +156,7 @@ internal fun RssList(nav: Nav, feed: String? = null, tab: String? = null) {
             item(key = "filters") {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOfNotNull("unread" to "Unread", "all" to "All articles", "starred" to "Starred", ("downloaded" to "Downloaded").takeIf { files.isNotEmpty() })
+                        listOfNotNull("unread" to "Unread", "all" to "All articles", ("next" to "Up next").takeIf { waiting.isNotEmpty() }, "starred" to "Starred", ("downloaded" to "Downloaded").takeIf { files.isNotEmpty() })
                             .forEach { (key, label) -> FilterChip(selected = show == key, onClick = { show = key }, label = { Text(label) }) }
                     }
                     if (unread.isNotEmpty()) IconButton(onClick = { rss(context) { setRead(unread, true) }; toast(context, io.github.shoalapps.blobfish.AppLanguage.translate("Marked as read")) }) { Icon(Icons.Rounded.DoneAll, "Mark all as read") }
@@ -161,7 +165,7 @@ internal fun RssList(nav: Nav, feed: String? = null, tab: String? = null) {
             when {
                 !state.loaded -> item(key = "loading") { CenterLoading() }
                 state.feeds.isEmpty() -> item(key = "none") { Message("No RSS feeds yet. Add a website you like to read.", "Add a feed") { nav.sources("rss") } }
-                articles.isEmpty() -> item(key = "empty") { Message(when (show) { "starred" -> "Star an article to keep it here."; "all" -> "No articles yet"; "downloaded" -> "No downloaded episodes from this feed"; else -> "You've read everything" }) }
+                articles.isEmpty() -> item(key = "empty") { Message(when (show) { "starred" -> "Star an article to keep it here."; "all" -> "No articles yet"; "downloaded" -> "No downloaded episodes from this feed"; "next" -> "Nothing from this feed is up next"; else -> "You've read everything" }) }
             }
             items(articles, key = { it.key }) { RssRow(it, nav) }
         }
@@ -204,6 +208,10 @@ internal fun RssRow(article: RssArticle, nav: Nav) {
         Row(Modifier.padding(top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Action(if (starred) Icons.Rounded.Star else Icons.Outlined.StarBorder, 0, starred, if (starred) "Remove star" else "Star") { rss(context) { setStarred(article.key, !starred) } }
             Action(if (read) Icons.Rounded.CheckCircle else Icons.Outlined.CheckCircle, 0, false, if (read) "Mark as unread" else "Mark as read") { rss(context) { setRead(listOf(article.key), !read) } }
+            if (article.audio != null) {
+                val waits = article.key in Graph.upNext.keys.collectAsState().value
+                Action(if (waits) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd, 0, waits, if (waits) "Remove from Up next" else "Add to Up next") { Podcast.changeQueue { if (waits) remove(article.key) else add(article.key) } }
+            }
             article.link?.let { link -> Action(Icons.Rounded.Share, 0, false, "Share") { shareLink(context, link) } }
         }
     }
@@ -293,8 +301,7 @@ fun ArticleScreen(key: String, nav: Nav, onBack: () -> Unit, onNext: (String) ->
             Text(article.title, localise = false, style = title.copy(fontSize = title.fontSize * scale, lineHeight = title.lineHeight * scale), fontWeight = FontWeight.Bold)
             Text(listOfNotNull(article.author, readableDate(article.at)).joinToString(" · "), localise = false, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
             article.audio?.let { sound ->
-                val feed = state.feed(article.feed)
-                EpisodePlayer(article, feed?.title.orEmpty(), article.picture ?: feed?.picture, keep = { state.articles.mapTo(HashSet()) { it.key } }) { openLink(context, sound) }
+                EpisodePlayer(article) { openLink(context, sound) }
             }
             val body = whole ?: blocks
             if (getting && blocks != null) Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {

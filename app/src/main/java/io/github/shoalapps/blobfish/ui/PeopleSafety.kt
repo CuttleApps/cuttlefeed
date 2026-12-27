@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
@@ -52,8 +54,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.shoalapps.blobfish.Alerts
 import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.Author
+import io.github.shoalapps.blobfish.data.Bell
 import io.github.shoalapps.blobfish.data.KnownFollowers
 import io.github.shoalapps.blobfish.data.Page
 import io.github.shoalapps.blobfish.data.Post
@@ -66,6 +70,7 @@ import io.github.shoalapps.blobfish.data.TwitterParse
 import io.github.shoalapps.blobfish.data.block
 import io.github.shoalapps.blobfish.data.graphemeCount
 import io.github.shoalapps.blobfish.data.report
+import io.github.shoalapps.blobfish.data.setBell
 import io.github.shoalapps.blobfish.data.setMuted
 import io.github.shoalapps.blobfish.data.unblock
 import io.github.shoalapps.common.ui.LocalisedIcon as Icon
@@ -193,6 +198,48 @@ internal fun ReportDialog(a: Author, post: Post?, owner: String, onDismiss: () -
     )
 }
 
+/** Chooses which of someone's new posts to hear about. */
+@Composable
+private fun BellDialog(a: Author, now: Bell, owner: String, onDismiss: (Bell) -> Unit) {
+    val app = LocalContext.current.applicationContext
+    var chosen by remember { mutableStateOf(now) }
+    var busy by remember { mutableStateOf(false) }
+    val settings by Graph.store.settings.collectAsState()
+    val permission = notificationPermission { Alerts.turnOn(app) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss(now) },
+        title = { Text("Notify me about @${a.handle}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Bell.entries.forEach { bell ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = chosen == bell, enabled = !busy, role = Role.RadioButton, onClick = { chosen = bell }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = chosen == bell, onClick = null)
+                        Text(bell.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+                if (chosen != Bell.OFF && !(settings.systemNotifications && permission.allowed)) {
+                    Text("They'll be under Notifications in the app. Your phone doesn't show notifications from CuttleFeed yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                    TextButton(onClick = permission.turnOn) { Text("Show them on my phone too") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                if (chosen == now) return@TextButton onDismiss(now)
+                busy = true
+                act({ Graph.atp.setBell(a.did, chosen, owner) }) { problem ->
+                    busy = false
+                    if (problem == null) onDismiss(chosen) else toast(app, problem)
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = { onDismiss(now) }) { Text("Cancel") } },
+    )
+}
+
 /** What the ⋮ menu on a profile offers. X profiles only have the parts that work there. */
 @Composable
 internal fun ProfileMenu(p: Profile, nav: Nav, isMe: Boolean) {
@@ -208,6 +255,9 @@ internal fun ProfileMenu(p: Profile, nav: Nav, isMe: Boolean) {
     if (owner != null && reporting) ReportDialog(a, null, owner) { reporting = false }
     var listing by remember(a.did, owner) { mutableStateOf(false) }
     if (owner != null && listing) ListsDialog(a, owner) { listing = false }
+    var bell by remember(p, owner) { mutableStateOf(p.bell) }
+    var ringing by remember(a.did, owner) { mutableStateOf(false) }
+    if (owner != null && ringing) BellDialog(a, bell, owner) { bell = it; ringing = false }
     // An account whose handle has stopped working is still reachable by its DID.
     val working = a.handle != "handle.invalid" && !a.handle.startsWith("did:")
     Box {
@@ -235,6 +285,11 @@ internal fun ProfileMenu(p: Profile, nav: Nav, isMe: Boolean) {
                 text = { Text(if (isMe) "Search your posts" else "Search their posts") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 onClick = { open = false; nav.search("from:${a.handle} ") },
+            )
+            if (!twitter && !isMe && owner != null && Bell.allowed(p.copy(bell = bell))) DropdownMenuItem(
+                text = { Text("Notify me of new posts") },
+                leadingIcon = { Icon(if (bell == Bell.OFF) Icons.Rounded.NotificationsNone else Icons.Rounded.NotificationsActive, null) },
+                onClick = { open = false; ringing = true },
             )
             if (!twitter && owner != null) DropdownMenuItem(
                 text = { Text("Add to lists") },
