@@ -4,7 +4,6 @@ package io.github.shoalapps.blobfish.ui
 
 import android.app.Activity
 import android.content.Context
-import android.net.ConnectivityManager
 import android.view.LayoutInflater
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -75,8 +74,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
@@ -194,7 +191,14 @@ private fun Videos(vm: PagedVm<FeedItem>, nav: Nav, following: Boolean, covered:
         return
     }
     val pager = rememberPagerState { videos.size }
-    val player = remember { swipingPlayer(context) }
+    val videoLoading = remember { VideoLoading.Swiping(context) }
+    val player = remember {
+        videoLoading.player.apply {
+            setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            setHandleAudioBecomingNoisy(true)
+            pauseAtEndOfMediaItems = true
+        }
+    }
     var paused by remember { mutableStateOf(false) }
     var inFront by remember { mutableStateOf(true) }
     var drawn by remember { mutableStateOf(false) }
@@ -219,8 +223,7 @@ private fun Videos(vm: PagedVm<FeedItem>, nav: Nav, following: Boolean, covered:
                 waiting = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) player.seekTo(player.currentMediaItemIndex, 0)
             }
-            // Each video starts over when it ends. Repeating it with the player's own setting would
-            // keep the player from getting the next one ready.
+            // Each video starts over when it ends, from what the player still holds.
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) { player.seekTo(player.currentMediaItemIndex, 0); player.play() }
                 // Something else took over the sound, such as a call, or the headphones came out.
@@ -232,24 +235,27 @@ private fun Videos(vm: PagedVm<FeedItem>, nav: Nav, following: Boolean, covered:
             if (event == Lifecycle.Event.ON_STOP) inFront = false else if (event == Lifecycle.Event.ON_START) inFront = true
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); player.release() }
+        onDispose { lifecycle.removeObserver(observer); videoLoading.release() }
     }
-    val loaded = remember { mutableListOf<String>() }
+    val loaded = remember { mutableListOf<MediaItem>() }
+    var showing by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(videos, page) {
         val now = videos.map { it.post.uri }
-        if (now != loaded) {
+        val before = loaded.map { it.mediaId }
+        if (now != before) {
             fun item(v: FeedItem) = v.post.video!!.let { media ->
-                val connection = context.getSystemService(ConnectivityManager::class.java)
-                val source = media.source(connection.isActiveNetworkMetered, connection.saving) ?: media.sources.first()
+                val source = media.source(VideoLoading.saving(context)) ?: media.sources.first()
                 MediaItem.Builder().setMediaId(v.post.uri).setUri(source.url).setMimeType(source.mimeType).build()
             }
-            // More at the end leaves what's playing alone; anything else, such as a post you hid, starts from the list again.
-            if (loaded.isNotEmpty() && now.size > loaded.size && now.subList(0, loaded.size) == loaded) player.addMediaItems(videos.drop(loaded.size).map(::item))
-            else { drawn = false; player.setMediaItems(videos.map(::item), page, 0) }
-            loaded.clear(); loaded += now
+            // Usually there are just more at the end; if a post was hidden, say, they've all moved up.
+            val more = now.size > before.size && now.subList(0, before.size) == before
+            if (!more) { videoLoading.clear(); loaded.clear() }
+            val from = loaded.size
+            loaded += videos.drop(from).map(::item)
+            videoLoading.add(loaded.drop(from), from)
         }
-        if (player.currentMediaItemIndex != page) { drawn = false; player.seekTo(page, 0) }
-        if (failed || player.playbackState == Player.STATE_IDLE) { failed = false; player.prepare() }
+        if (showing != now[page]) { showing = now[page]; drawn = false; failed = false; videoLoading.show(loaded[page], page) }
+        else if (failed || player.playbackState == Player.STATE_IDLE) { failed = false; player.prepare() }
     }
     LaunchedEffect(page) { paused = false; progress = 0f }
     LaunchedEffect(page, videos.size) { if (page >= videos.size - 3) vm.loadMore() }
@@ -351,20 +357,5 @@ private fun VideoPage(
                 drawRect(Color.White, size = size.copy(width = size.width * progress().coerceIn(0f, 1f)))
             }
         }
-    }
-}
-
-private val ConnectivityManager.saving get() = restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-
-/** One player for them all, which gets the next video ready while this one plays, but never much further ahead. */
-private fun swipingPlayer(context: Context): ExoPlayer {
-    val connection = context.getSystemService(ConnectivityManager::class.java)
-    val load = DefaultLoadControl.Builder().setBufferDurationsMs(10_000, 20_000, 1_000, 2_000).setBackBuffer(20_000, true).build()
-    return ExoPlayer.Builder(context).setLoadControl(load).build().apply {
-        setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        setHandleAudioBecomingNoisy(true)
-        pauseAtEndOfMediaItems = true
-        val height = if (connection.saving) 360 else if (connection.isActiveNetworkMetered) 720 else 1080
-        trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, height).build()
     }
 }

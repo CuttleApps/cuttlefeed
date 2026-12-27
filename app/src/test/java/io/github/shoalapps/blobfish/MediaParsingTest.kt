@@ -23,7 +23,7 @@ class MediaParsingTest {
         val item = obj("""{"type":"video","media_url_https":"https://pbs.twimg.com/poster.jpg","video_info":{"aspect_ratio":[16,9],"variants":[{"content_type":"video/mp4","url":"https://video.twimg.com/low.mp4","bitrate":256000},{"content_type":"application/x-mpegURL","url":"https://video.twimg.com/video.m3u8"},{"content_type":"video/mp4","url":"https://video.twimg.com/high.mp4","bitrate":4000000}]}}""")
         val m = MediaParsing.twitter(listOf(item)).single()
         assertEquals(3, m.sources.size)
-        assertTrue(m.source(true, true)!!.url.endsWith("m3u8"))
+        assertTrue(m.source(true)!!.url.endsWith("m3u8"))
         assertEquals(16f / 9, m.aspect!!, .001f)
     }
     @Test fun audioAndAnimatedGifVariantsAreKept() {
@@ -33,11 +33,10 @@ class MediaParsingTest {
         assertTrue(all[0].audio)
         assertTrue(all[1].loop)
     }
-    @Test fun meteredProgressiveStreamsUseSmallerVariants() {
+    @Test fun dataSaverUsesSmallerVariants() {
         val media = PlayableMedia(listOf(MediaSource("low", "video/mp4", 256000), MediaSource("mid", "video/mp4", 2000000), MediaSource("high", "video/mp4", 4000000)), null, "", null)
-        assertEquals("low", media.source(true, true)!!.url)
-        assertEquals("mid", media.source(true, false)!!.url)
-        assertEquals("high", media.source(false, false)!!.url)
+        assertEquals("low", media.source(true)!!.url)
+        assertEquals("high", media.source(false)!!.url)
     }
     @Test fun photosAndInvalidStreamsAreNotPlayableMedia() {
         assertTrue(MediaParsing.twitter(listOf(obj("""{"type":"photo"}"""))).isEmpty())

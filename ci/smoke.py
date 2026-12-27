@@ -242,7 +242,7 @@ def video():
     launch()
     see("A post with a video", scroll=True)
     tap("Play video", scroll=True)
-    asked("the video", lambda m, p, b: p == "/clip.ts")
+    asked("the video at its largest", lambda m, p, b: p.startswith("/clip/") and p.endswith("/1080.ts"))
     try:
         # Only now, or the screen would go off while the test is still looking for the button.
         adb("settings put system screen_off_timeout 10000")
@@ -318,8 +318,21 @@ def notifications_clear():
 def videos():
     adb(f"am force-stop {PKG}")
     launch()
+    pretend_servers.seen.clear()
     tap("Videos")
     see("The first video to swipe")
+    def clips():
+        return {p for _, p, _ in pretend_servers.seen if p.startswith("/clip/") and p.endswith(".ts")}
+    for _ in range(20):
+        if len(clips()) > 1:
+            break
+        time.sleep(1)
+    else:
+        fail(f"the next video isn't loaded ahead: {clips()}")
+    small = [p for p in clips() if not p.endswith("/1080.ts")]
+    if small:
+        fail(f"smaller than the screen can show: {small}")
+    print("ok: the next video is loaded ahead, at its largest", flush=True)
     time.sleep(4)
     shot("videos")
     until("The second video to swipe", lambda: adb("input swipe 540 1700 540 400 500"))
