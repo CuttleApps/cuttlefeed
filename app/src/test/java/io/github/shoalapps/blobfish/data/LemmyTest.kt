@@ -92,4 +92,14 @@ class LemmyTest {
         assertEquals(listOf(a), LemmyAccount.beside(LemmyAccount("https://b.example"), listOf(a), b))
         assertEquals(listOf(b, a), LemmyAccount.beside(b, listOf(a), null))
     }
+
+    @Test fun knowsYourOwnWordsAndWhoIsBlocked() {
+        val me = LemmyAccount("https://b.org", "Ada", "token")
+        val ada = Lemmy.person(json("""{"id":3,"name":"ada","actor_id":"https://b.org/u/ada"}"""))
+        assertTrue(me.wrote(ada)); assertFalse(me.wrote(ada.copy(host = "c.org"))); assertFalse(me.copy(token = "").wrote(ada))
+        val blocks = Lemmy.blocks(json("""{"my_user":{"person_blocks":[{"person":{"id":3,"name":"ada"},"target":{"id":9,"name":"bob","actor_id":"https://c.org/u/bob"}}],
+            "community_blocks":[{"person":{"id":3,"name":"ada"},"community":{"id":2,"name":"pics","actor_id":"https://c.org/c/pics"}}]}}"""))
+        assertEquals(listOf(9L), blocks.people.map { it.id }); assertEquals(listOf("pics@c.org"), blocks.communities.map { it.address })
+        assertEquals(LemmyBlocks(emptyList(), emptyList()), Lemmy.blocks(json("{}")))
+    }
 }

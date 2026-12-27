@@ -23,6 +23,8 @@ import java.time.Instant
 data class LemmyAccount(val server: String, val name: String = "", val token: String = "") {
     val signedIn get() = token.isNotEmpty()
     val host get() = WebAddress.host(server)
+    /** Whether [person] is you. */
+    fun wrote(person: LemmyPerson) = signedIn && person.host == host && person.name.equals(name, true)
     fun same(other: LemmyAccount) = server == other.server && name.equals(other.name, true)
 
     companion object {
@@ -32,7 +34,7 @@ data class LemmyAccount(val server: String, val name: String = "", val token: St
     }
 }
 
-data class LemmyPerson(val name: String, val display: String, val host: String, val avatar: String?) {
+data class LemmyPerson(val name: String, val display: String, val host: String, val avatar: String?, val id: Long = 0) {
     /** "ada" on your own server, "ada@example.org" from anywhere else. */
     fun handle(home: String) = if (host == home) name else "$name@$host"
 }
@@ -56,6 +58,9 @@ data class LemmyPost(
     /** The post is the picture itself, not a page with one. */
     val isPicture get() = url != null && Lemmy.isPicture(url)
 }
+
+/** What you've blocked on your server. */
+data class LemmyBlocks(val people: List<LemmyPerson>, val communities: List<LemmyCommunity>)
 
 data class LemmyComment(
     val id: Long, val path: List<Long>, val text: String, val at: Instant?, val author: LemmyPerson,
@@ -203,6 +208,27 @@ class Lemmy(private val http: OkHttpClient) {
             body.trim().takeIf { it.isNotEmpty() }?.let { put("body", it) }
         }).o("post_view")) ?: throw LemmyException(200, null, "Something went wrong. Try again.")
 
+    /** Changes your post's words. Its link stays as it was. */
+    suspend fun editPost(account: LemmyAccount, post: Long, title: String, body: String) {
+        call(account, "PUT", "post", body = buildJsonObject { put("post_id", post); put("name", title); put("body", body) })
+    }
+
+    suspend fun editComment(account: LemmyAccount, comment: Long, text: String) {
+        call(account, "PUT", "comment", body = buildJsonObject { put("comment_id", comment); put("content", text) })
+    }
+
+    suspend fun deletePost(account: LemmyAccount, post: Long) { call(account, "POST", "post/delete", body = buildJsonObject { put("post_id", post); put("deleted", true) }) }
+    suspend fun deleteComment(account: LemmyAccount, comment: Long) { call(account, "POST", "comment/delete", body = buildJsonObject { put("comment_id", comment); put("deleted", true) }) }
+
+    /** Reports go to the community's moderators and the people who run the server. */
+    suspend fun reportPost(account: LemmyAccount, post: Long, why: String) { call(account, "POST", "post/report", body = buildJsonObject { put("post_id", post); put("reason", why) }) }
+    suspend fun reportComment(account: LemmyAccount, comment: Long, why: String) { call(account, "POST", "comment/report", body = buildJsonObject { put("comment_id", comment); put("reason", why) }) }
+
+    suspend fun blockPerson(account: LemmyAccount, person: Long, block: Boolean) { call(account, "POST", "user/block", body = buildJsonObject { put("person_id", person); put("block", block) }) }
+    suspend fun blockCommunity(account: LemmyAccount, community: Long, block: Boolean) { call(account, "POST", "community/block", body = buildJsonObject { put("community_id", community); put("block", block) }) }
+
+    suspend fun blocks(account: LemmyAccount): LemmyBlocks = blocks(call(account, "GET", "site"))
+
     companion object {
         const val NOTICES = 20
         /** Lemmy's own limits for a title. */
@@ -221,6 +247,8 @@ class Lemmy(private val http: OkHttpClient) {
             "registration_application_is_pending", "registration_application_pending" -> "That server hasn't approved your account yet."
             "rate_limit_error", "too_many_requests" -> "That server is asking for a pause. Try again in a minute."
             "not_logged_in" -> "Your Lemmy sign-in has ended. Sign in again."
+            "cant_block_yourself", "cant_block_admin" -> "This account can't be blocked."
+            "report_reason_required", "report_too_long" -> "Describe the problem in up to 1000 characters."
             "couldnt_find_community", "couldnt_find_post", "couldnt_find_comment", "not_found" -> "That isn't there any more."
             "locked" -> "This post is locked, so nobody can reply."
             "banned_from_community", "person_is_banned_from_community", "site_ban" -> "You can't do that because you've been banned there."
@@ -246,9 +274,13 @@ class Lemmy(private val http: OkHttpClient) {
         /** Older servers leave out the time zone, which is always UTC. */
         internal fun time(text: String?): Instant? = text?.let { runCatching { Instant.parse(if (it.endsWith("Z") || Regex("[+-]\\d{2}:\\d{2}$").containsMatchIn(it)) it else it + "Z") }.getOrNull() }
 
+        internal fun blocks(site: JsonObject): LemmyBlocks = site.o("my_user").let { me ->
+            LemmyBlocks(me.a("person_blocks").mapNotNull { (it as? JsonObject).o("target")?.let(::person) }, me.a("community_blocks").mapNotNull { community(it as? JsonObject) })
+        }
+
         internal fun person(o: JsonObject?): LemmyPerson {
             val name = o.s("name").orEmpty()
-            return LemmyPerson(name, o.s("display_name") ?: name, WebAddress.host(o.s("actor_id") ?: o.s("ap_id") ?: ""), WebAddress.resolve(null, o.s("avatar")))
+            return LemmyPerson(name, o.s("display_name") ?: name, WebAddress.host(o.s("actor_id") ?: o.s("ap_id") ?: ""), WebAddress.resolve(null, o.s("avatar")), o.n("id"))
         }
 
         internal fun community(view: JsonObject?): LemmyCommunity? {
