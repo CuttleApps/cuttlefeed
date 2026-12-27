@@ -1024,7 +1024,7 @@ def new_episodes():
     tap("Pretend News")
     tap("All articles")
     # Pulled down, as the feed was asked not long ago.
-    until(lambda: on_screen("The third article"), lambda: adb("input swipe 540 700 540 1700 400"))
+    until("The third article", lambda: adb("input swipe 540 700 540 1700 400"))
     tap("The third article")
     see("Downloaded", exact=True, seconds=90)
     shot("new-episode-here")
