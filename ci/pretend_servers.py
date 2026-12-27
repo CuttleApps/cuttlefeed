@@ -70,14 +70,14 @@ lemmy_replies = {31: "A pretend answer to you"}  # the test adds another later
 
 
 def lemmy_reply(n):
-    return {**lemmy_post(), "comment_reply": {"id": n, "comment_id": n + 40, "read": n in lemmy_read}, "creator": {"name": "rae", "actor_id": "https://example.com/u/rae"},
+    return {**lemmy_post(), "comment_reply": {"id": n, "comment_id": n + 40, "read": n in lemmy_read}, "creator": {"id": 22, "name": "rae", "actor_id": "https://example.com/u/rae"},
             "comment": {"id": n + 40, "path": f"0.70.{n + 40}", "content": lemmy_replies[n], "published": NOW}, "counts": {"score": 1, "child_count": 0}}
 
 
 def lemmy_post(vote=0):
     return {
         "post": {"id": 7, "name": "A pretend Lemmy post", "body": "Some **bold** words", "published": NOW, "ap_id": "https://example.com/post/7"},
-        "creator": {"name": "lem", "actor_id": "https://example.com/u/lem"},
+        "creator": {"id": 21, "name": "lem", "actor_id": "https://example.com/u/lem"},
         "community": {"id": 5, "name": "testing", "title": "Testing", "actor_id": "https://example.com/c/testing"},
         "counts": {"score": 10 + vote, "comments": 1}, "my_vote": vote, "subscribed": "Subscribed", "saved": False,
     }
@@ -320,7 +320,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer({"jwt": "token-of-" + body["username_or_email"]})
         me = (self.headers.get("Authorization") or "").removeprefix("Bearer token-of-")
         signed_in = me in ("lemtester", "lemother")
-        if name.startswith(("post/like", "comment/like")) and not signed_in:
+        if (name.startswith(("post/like", "comment/like", "community/block")) or name.endswith(("/delete", "/report")) or self.command == "PUT") and not signed_in:
             return self.answer({"error": "not_logged_in"}, 401)
         if name.startswith("user/") or name.endswith("mark_as_read"):
             if not signed_in:
@@ -329,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
                 lemmy_read.add(body["comment_reply_id"])
         site = {"site_view": {"site": {"name": "Pretend Lemmy"}}}
         if signed_in:
-            site["my_user"] = {"local_user_view": {"person": {"name": me}}}
+            site["my_user"] = {"local_user_view": {"person": {"name": me}}, "person_blocks": [{"person": {"id": 24, "name": me}, "target": {"id": 21, "name": "lem", "actor_id": "https://example.com/u/lem"}}], "community_blocks": []}
         return self.answer({
             "site": site,
             "post/list": {"posts": [lemmy_post()]},
@@ -338,7 +338,8 @@ class Handler(BaseHTTPRequestHandler):
             "user/unread_count": {"replies": len(set(lemmy_replies) - lemmy_read), "mentions": 0, "private_messages": 4},
             "user/replies": {"replies": [lemmy_reply(n) for n in sorted(lemmy_replies, reverse=True)]},
             "user/mention": {"mentions": []},
-            "comment/list": {"comments": [*map(lemmy_reply, lemmy_replies), {"comment": {"id": 70, "path": "0.70", "content": "A pretend comment", "published": NOW}, "creator": {"name": "com", "actor_id": "https://example.com/u/com"}, "counts": {"score": 2, "child_count": 0}}]},
+            "comment/list": {"comments": [*map(lemmy_reply, lemmy_replies), {"comment": {"id": 70, "path": "0.70", "content": "A pretend comment", "published": NOW}, "creator": {"id": 23, "name": "com", "actor_id": "https://example.com/u/com"}, "counts": {"score": 2, "child_count": 0}},
+                {"comment": {"id": 75, "path": "0.75", "content": "Something I said", "published": NOW}, "creator": {"id": 24, "name": "lemtester", "actor_id": "https://10.0.2.2:8443/u/lemtester"}, "counts": {"score": 1, "child_count": 0}}]},
             "community/list": {"communities": [LEMMY_COMMUNITY]},
             "search": {"communities": [LEMMY_COMMUNITY]},
             "community": {"community_view": LEMMY_COMMUNITY},

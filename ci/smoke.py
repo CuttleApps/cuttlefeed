@@ -777,6 +777,66 @@ def lemmy_write():
     see("A pretend comment")
 
 
+def lemmy_care():
+    """Changes and deletes a comment of your own, reports a post, blocks its author and lets them back in."""
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Lemmy")
+    tap("A pretend Lemmy post")
+    see("Something I said", scroll=True)
+    # The last comment's menu is the lowest one.
+    def menu():
+        spots = [n for n in nodes() if n[0] == "More options for this comment"]
+        if not spots:
+            fail("no comment menu")
+        _, x, y = max(spots, key=lambda n: n[2])
+        adb(f"input tap {x} {y}")
+        time.sleep(1.5)
+    menu()
+    shot("lemmy-comment-menu")
+    tap("Edit", exact=True)
+    see("Edit your comment")
+    time.sleep(1)
+    adb("input keyevent KEYCODE_MOVE_END")
+    adb("input text %stwice")
+    tap("Save")
+    asked("the changed comment", lambda m, p, b: m == "PUT" and p == "/api/v3/comment" and b == {"comment_id": 75, "content": "Something I said twice"})
+    see("Something I said twice")
+    menu()
+    tap("Delete", exact=True)
+    see("Delete this comment?")
+    tap("Delete", exact=True)
+    asked("the comment deleted", lambda m, p, b: p.endswith("comment/delete") and b == {"comment_id": 75, "deleted": True})
+    see("This comment was removed")
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Lemmy")
+    tap("More options for this post")
+    tap("Report", exact=True)
+    see("Moderators will read this")
+    time.sleep(1)
+    adb("input text Spam")
+    time.sleep(1)
+    tap("Send report")
+    asked("the report", lambda m, p, b: p.endswith("post/report") and b == {"post_id": 7, "reason": "Spam"})
+    tap("More options for this post")
+    tap("Block account")
+    see("Block lem@example.com?")
+    tap("Block", exact=True)
+    asked("the block", lambda m, p, b: p.endswith("user/block") and b == {"person_id": 21, "block": True})
+    time.sleep(1)
+    if on_screen("A pretend Lemmy post"):
+        fail("a blocked person's post is still there")
+    tap("Feeds")
+    tap("Lemmy")
+    tap("Blocked on Lemmy")
+    tap("Unblock")
+    asked("the block lifted", lambda m, p, b: p.endswith("user/block") and b == {"person_id": 21, "block": False})
+    see("You haven't blocked anyone")
+    shot("lemmy-blocks")
+    tap("Done")
+
+
 def lemmy_accounts():
     adb(f"am force-stop {PKG}")
     launch()
@@ -959,6 +1019,7 @@ def main():
                                ("A podcast", podcast, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),
                                ("Writing on Lemmy", lemmy_write, False),
+                               ("Your own things on Lemmy", lemmy_care, False),
                                ("Two Lemmy accounts", lemmy_accounts, False),
                                ("Phone notifications", phone_notifications, False),
                                ("Downloading outside the app", download_outside, False),

@@ -102,7 +102,7 @@ internal fun AllSourcesFeed(nav: Nav) {
             when (m) {
                 is Mixed.Bluesky -> if (!feedRowHidden(m.item, prefs, following = signedIn)) Column { SourceLabel("Bluesky"); FeedRow(m.item, nav, following = signedIn) }
                 is Mixed.Rss -> Column { SourceLabel("RSS"); RssRow(m.article, nav) }
-                is Mixed.Lemmy -> Column { SourceLabel("Lemmy"); LemmyRow(m.post, nav) }
+                is Mixed.Lemmy -> if (!io.github.shoalapps.blobfish.data.LemmyEdits.hidden(m.post)) Column { SourceLabel("Lemmy"); LemmyRow(m.post, nav) }
             }
         }
     }

@@ -97,6 +97,7 @@ import io.github.shoalapps.blobfish.data.LemmyAccount
 import io.github.shoalapps.blobfish.data.LemmyBranch
 import io.github.shoalapps.blobfish.data.LemmyComment
 import io.github.shoalapps.blobfish.data.LemmyCommunity
+import io.github.shoalapps.blobfish.data.LemmyEdits
 import io.github.shoalapps.blobfish.data.LemmyException
 import io.github.shoalapps.blobfish.data.LemmyNotice
 import io.github.shoalapps.blobfish.data.LemmyPost
@@ -116,7 +117,7 @@ import kotlinx.coroutines.launch
 private fun account(): LemmyAccount = Graph.store.lemmy.value ?: LemmyAccount(Lemmy.DEFAULT_SERVER)
 
 /** Does something with your Lemmy account that outlasts the screen, or asks you to sign in first. */
-private fun withLemmy(context: Context, action: suspend (LemmyAccount) -> Throwable?) {
+internal fun withLemmy(context: Context, action: suspend (LemmyAccount) -> Throwable?) {
     val me = account()
     if (!me.signedIn) { toast(context, io.github.shoalapps.blobfish.AppLanguage.translate("Sign in to Lemmy first, on the Feeds screen")); return }
     val app = context.applicationContext
@@ -204,7 +205,9 @@ private fun LemmyPosts(nav: Nav, account: LemmyAccount, listing: String, sort: S
 
 /** A Lemmy post in a list: its community first, as on Lemmy itself. */
 @Composable
-internal fun LemmyRow(post: LemmyPost, nav: Nav, inCommunity: Boolean = false) {
+internal fun LemmyRow(loaded: LemmyPost, nav: Nav, inCommunity: Boolean = false) {
+    if (LemmyEdits.hidden(loaded)) return
+    val post = LemmyEdits.of(loaded)
     val context = LocalContext.current
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val summary = remember(post.body) { if (post.body.isBlank()) "" else MarkdownReading.plain(post.body.take(1_000)).take(300) }
@@ -272,6 +275,7 @@ private fun LemmyActions(post: LemmyPost, onComments: () -> Unit) {
         Action(Icons.Outlined.ChatBubbleOutline, post.comments, false, "Comments", onClick = onComments)
         Action(if (mine.saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, 0, mine.saved, if (mine.saved) "Remove from saved" else "Save") { withLemmy(context) { me -> LemmyVotes.save(post) { Graph.lemmy.save(me, post.id, it) } } }
         IconButton(onClick = { shareLink(context, post.address) }) { Icon(Icons.Rounded.Share, "Share", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        LemmyPostMenu(post, account())
     }
 }
 
@@ -338,6 +342,9 @@ fun LemmyPostScreen(id: Long, nav: Nav, onBack: () -> Unit, from: Long? = null, 
         return
     }
     val vm = viewModel(key = "lemmy-post-${account.server}-${account.name}-$id-$from") { LemmyPostVm(account, id, from) }
+    // Deleting it, or blocking its author or community, leaves nothing to look at here.
+    val gone = vm.post?.let { LemmyEdits.hidden(it) } == true
+    LaunchedEffect(gone) { if (gone) onBack() }
     // What you're answering: a comment, or the post itself (null inside).
     var replying by remember { mutableStateOf<Pair<Boolean, LemmyComment?>>(false to null) }
     val link = remember(nav) { lemmyLink(context, nav) }
@@ -379,13 +386,14 @@ fun LemmyPostScreen(id: Long, nav: Nav, onBack: () -> Unit, from: Long? = null, 
             }
         }
     }
-    if (replying.first) ReplyDialog(replying.second?.author?.display ?: vm.post?.author?.display.orEmpty(), onDismiss = { replying = false to null }) { text ->
+    if (replying.first) WordsDialog("Reply to ${replying.second?.author?.display ?: vm.post?.author?.display.orEmpty()}", button = "Reply", onDismiss = { replying = false to null }) { text ->
         Graph.lemmy.reply(account, id, replying.second?.id, text)?.let(vm::added)
     }
 }
 
 @Composable
-private fun FullPost(post: LemmyPost, nav: Nav, onLink: (String) -> Unit, onReply: () -> Unit) {
+private fun FullPost(loaded: LemmyPost, nav: Nav, onLink: (String) -> Unit, onReply: () -> Unit) {
+    val post = LemmyEdits.of(loaded)
     val scale = postTextScale()
     var shown by rememberSaveable(post.id) { mutableStateOf(!post.nsfw) }
     var viewing by remember { mutableStateOf(false) }
@@ -416,7 +424,7 @@ private fun FullPost(post: LemmyPost, nav: Nav, onLink: (String) -> Unit, onRepl
 @Composable
 private fun CommentRow(branch: LemmyBranch, account: LemmyAccount, post: LemmyPost?, collapsed: Boolean, opening: Boolean, marked: Boolean, onLink: (String) -> Unit, onToggle: () -> Unit, onReply: () -> Unit, onMore: () -> Unit) {
     val context = LocalContext.current
-    val c = branch.comment
+    val c = LemmyEdits.of(branch.comment)
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val body = remember(c.text) { MarkdownReading.parse(c.text, account.server) }
     // Past eight deep, further indenting would leave no room for the words.
@@ -435,40 +443,18 @@ private fun CommentRow(branch: LemmyBranch, account: LemmyAccount, post: LemmyPo
             if (collapsed && c.replies > 0) Text(if (c.replies == 1) "1 reply hidden" else "${c.replies} replies hidden", style = MaterialTheme.typography.labelMedium, color = quiet, modifier = Modifier.padding(start = 8.dp))
         }
         if (!collapsed) {
-            if (c.gone) Text("This comment was removed", style = MaterialTheme.typography.bodyMedium, color = quiet)
+            if (LemmyEdits.blocked(c.author)) Text("From someone you've blocked", style = MaterialTheme.typography.bodyMedium, color = quiet)
+            else if (c.gone) Text("This comment was removed", style = MaterialTheme.typography.bodyMedium, color = quiet)
             else ReadingBody(body, onLink, style = MaterialTheme.typography.bodyMedium, scale = postTextScale())
-            if (!c.gone) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!c.gone && !LemmyEdits.blocked(c.author)) Row(verticalAlignment = Alignment.CenterVertically) {
                 VoteButtons(LemmyVotes.of(c)) { tapped -> withLemmy(context) { me -> LemmyVotes.vote(c, tapped) { Graph.lemmy.voteComment(me, c.id, it) } } }
                 Spacer(Modifier.size(8.dp))
                 IconButton(onClick = onReply) { Icon(Icons.AutoMirrored.Rounded.Reply, "Reply", Modifier.size(20.dp), tint = quiet) }
+                LemmyCommentMenu(c, account)
             }
             if (branch.missing > 0) TextButton(enabled = !opening, onClick = onMore) { Text(when { opening -> "Loading…"; branch.missing == 1 -> "Show 1 more reply"; else -> "Show ${branch.missing} more replies" }) }
         }
     }
-}
-
-/** Writing a reply. If it can't be sent, what you wrote stays put. */
-@Composable
-private fun ReplyDialog(to: String, onDismiss: () -> Unit, send: suspend (String) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var text by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        // Only the buttons close it once there's something written.
-        onDismissRequest = { if (!busy && text.isBlank()) onDismiss() },
-        title = { Text("Reply to $to") },
-        text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 4, maxLines = 12, isError = error != null, supportingText = { Text(error ?: "Markdown works here") }) },
-        confirmButton = {
-            Button(enabled = text.isNotBlank() && !busy, onClick = {
-                busy = true; error = null
-                scope.launch {
-                    try { send(text.trim()); onDismiss() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = friendly(e) } finally { busy = false }
-                }
-            }) { Text(if (busy) "Sending…" else "Reply") }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 // ---------------- Communities ----------------
@@ -668,6 +654,7 @@ internal fun LemmyManage(nav: Nav) {
     var signInTo by remember { mutableStateOf<String?>(null) }
     var changing by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
+    var blocked by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var asked by rememberSaveable { mutableStateOf("") }
     if (changing) ServerPicker(me?.server ?: Lemmy.DEFAULT_SERVER, onDone = { changing = false }) { server -> if (me?.server != server) switchLemmy(context, LemmyAccount(server)) }
@@ -681,6 +668,7 @@ internal fun LemmyManage(nav: Nav) {
         }
         return
     }
+    if (blocked) LemmyBlocksDialog(account) { blocked = false }
     signInTo?.let { LemmySignIn(it) { signInTo = null } }
     LaunchedEffect(query) { if (query.trim() != asked) { kotlinx.coroutines.delay(500); asked = query.trim() } }
     val vm = communitiesVm(account, asked)
@@ -713,6 +701,7 @@ internal fun LemmyManage(nav: Nav) {
                     }
                     if (others.isNotEmpty()) Text("Replies and notifications come from the account you're using.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (account.signedIn || others.isNotEmpty()) TextButton(onClick = { adding = true }) { Text("Add another account") }
+                    if (account.signedIn) TextButton(onClick = { blocked = true }) { Text("Blocked on Lemmy") }
                 }
             }
             item(key = "search") {

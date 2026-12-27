@@ -149,6 +149,7 @@ class Store(context: Context) {
         _otherLemmy.value = others
         _lemmy.value = account
         LemmyVotes.clear()
+        LemmyEdits.clear()
         prefs.edit().apply {
             if (account == null) remove("lemmy") else putString("lemmy", json.encodeToString(account))
             if (others.isEmpty()) remove("lemmy-others") else putString("lemmy-others", json.encodeToString(others))
