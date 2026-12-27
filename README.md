@@ -20,7 +20,7 @@ that take on your wallpaper's colours.
 - Unread badge, grouped notifications, a bell for new posts by people you choose, and optional phone notifications, direct messages included, checked on Bluesky and Lemmy directly
 - Bluesky direct messages: send posts to friends, chats, requests, reactions, muting and leaving
 - RSS, Atom and JSON feeds: add any website, read articles in a clean reader, whole even when the feed only gives the opening lines, star and search them, get phone notifications from the feeds you choose, and import or export your list (OPML)
-- Podcasts, found by name or from those feeds, streamed or downloaded, with the screen off or the app closed too, at the speed you like with a sleep timer and a list of what to play next, carrying on where you stopped
+- Podcasts, found by name or from those feeds, streamed or downloaded (new episodes by themselves over Wi-Fi, if you like), with the screen off or the app closed too, at the speed you like with a sleep timer and a list of what to play next, carrying on where you stopped
 - Lemmy: browse communities on any server without an account, or sign in to post, edit, vote, save, subscribe, reply, report and block, with as many accounts as you like. Replies to you show in Notifications, and Search finds communities
 - One Home for all of it, newest first, or one source at a time
 - Videos in the highest quality your screen can show, from the first second (less with Android's Data Saver on)

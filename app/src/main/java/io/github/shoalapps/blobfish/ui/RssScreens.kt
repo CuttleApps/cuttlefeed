@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -414,6 +415,11 @@ internal fun RssManage(nav: Nav) {
     // The feed whose bell you've just turned on, while Android asks about notifications.
     var belling by rememberSaveable { mutableStateOf<String?>(null) }
     fun bell(url: String, on: Boolean) { val app = context.applicationContext; rss(context) { io.github.shoalapps.blobfish.Alerts.setRss(app, url, on) } }
+    fun download(url: String, on: Boolean) {
+        val app = context.applicationContext
+        rss(context) { io.github.shoalapps.blobfish.Alerts.setDownload(app, url, on) }
+        if (on) toast(app, io.github.shoalapps.blobfish.AppLanguage.translate("The newest 3 episodes will be kept on this phone, downloaded over Wi-Fi."))
+    }
     val permission = notificationPermission { belling?.let { bell(it, true) }; belling = null }
     LaunchedEffect(Unit) { Graph.rss.load() }
     fun add(address: String) {
@@ -474,6 +480,7 @@ internal fun RssManage(nav: Nav) {
                         Text(feed.title, localise = false, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         FeedCaption(if (feed.problem) "Couldn't be reached last time" else WebAddress.host(feed.site ?: feed.url))
                     }
+                    if (feed.download) Icon(Icons.Rounded.DownloadForOffline, "Downloads new episodes", Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
                     if (feed.notify) Icon(Icons.Rounded.NotificationsActive, "Notifications on", Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
                     if (unread > 0) Text("$unread", localise = false, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     var menu by remember { mutableStateOf(false) }
@@ -484,6 +491,8 @@ internal fun RssManage(nav: Nav) {
                                 menu = false
                                 if (feed.notify) bell(feed.url, false) else { belling = feed.url; permission.turnOn() }
                             })
+                            if (feed.download || state.articles.any { it.feed == feed.url && it.audio != null })
+                                DropdownMenuItem(text = { Text(if (feed.download) "Stop downloading new episodes" else "Download new episodes") }, onClick = { menu = false; download(feed.url, !feed.download) })
                             DropdownMenuItem(text = { Text("Rename or move") }, onClick = { menu = false; editing = feed })
                             DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; shareLink(context, feed.url) })
                             DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; removing = feed })

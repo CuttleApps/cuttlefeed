@@ -1008,6 +1008,28 @@ def up_next():
     tap("Close", exact=True)
 
 
+def new_episodes():
+    """A podcast's new episode is on the phone without anyone tapping Download."""
+    adb(f"am force-stop {PKG}")
+    # Only over a connection that isn't counted, which the emulator's needn't be.
+    adb("cmd netpolicy set metered-network AndroidWifi false")
+    launch()
+    tap("Feeds")
+    tap("RSS")
+    tap("More options for Pretend News")
+    tap("Download new episodes")
+    see("Downloads new episodes", exact=True)
+    shot("new-episodes")
+    pretend_servers.ARTICLES.append("The third article")
+    tap("Pretend News")
+    tap("All articles")
+    # Pulled down, as the feed was asked not long ago.
+    until(lambda: on_screen("The third article"), lambda: adb("input swipe 540 700 540 1700 400"))
+    tap("The third article")
+    see("Downloaded", exact=True, seconds=90)
+    shot("new-episode-here")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     trust_this_computer()
@@ -1037,6 +1059,7 @@ def main():
                                ("Phone notifications", phone_notifications, False),
                                ("Downloading outside the app", download_outside, False),
                                ("Up next", up_next, False),
+                               ("New episodes by themselves", new_episodes, False),
                                ("Pinning a post", pin, False),
                                ("Lists of people", lists, False),
                                ("A real podcast", real_podcast, False)):

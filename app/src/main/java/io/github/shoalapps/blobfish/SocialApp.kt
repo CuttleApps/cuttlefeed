@@ -74,12 +74,34 @@ object Graph {
             chain.proceed(chain.request())
         }.build()
     }
-    val rss by lazy { io.github.shoalapps.blobfish.data.RssStore(java.io.File(app.filesDir, "rss"), fetch = io.github.shoalapps.blobfish.data.RssStore.fetcher(webHttp)) }
+    val rss by lazy {
+        io.github.shoalapps.blobfish.data.RssStore(java.io.File(app.filesDir, "rss"), fetch = io.github.shoalapps.blobfish.data.RssStore.fetcher(webHttp))
+            // Wherever new episodes are noticed, they start downloading.
+            .also { store -> scope.launch { store.state.collect(::downloadNew) } }
+    }
     val upNext by lazy {
         val prefs = app.getSharedPreferences("up-next", android.content.Context.MODE_PRIVATE)
         io.github.shoalapps.blobfish.data.UpNext(prefs.getString("keys", null)) { prefs.edit().putString("keys", it).apply() }
     }
     val episodes by lazy { io.github.shoalapps.blobfish.data.Episodes(java.io.File(app.filesDir, "episodes"), webHttp) }
+    val newEpisodes by lazy {
+        val prefs = app.getSharedPreferences("new-episodes", android.content.Context.MODE_PRIVATE)
+        io.github.shoalapps.blobfish.data.NewEpisodes(prefs.getString("known", null)) { prefs.edit().putString("known", it).apply() }
+    }
+
+    /** Downloads what's new from the podcasts you've asked it of, and clears away what it downloaded before. */
+    fun downloadNew(state: io.github.shoalapps.blobfish.data.RssState) {
+        if (state.feeds.none { it.download }) return
+        val places = PodcastPlaces(app)
+        val plan = newEpisodes.plan(
+            state,
+            here = { episodes.file(it) != null || it in episodes.coming.value },
+            wanted = { it in state.starred || it in upNext.keys.value || it == io.github.shoalapps.blobfish.ui.Podcast.key || places[it] > 0 },
+        )
+        plan.drop.forEach { episodes.remove(app, it) }
+        plan.fetch.forEach { episodes.download(app, it.key, it.title, it.audio.orEmpty(), alone = true) }
+    }
+
     val links by lazy { io.github.shoalapps.blobfish.data.LinkPreviews(webHttp) }
     val lemmy by lazy { io.github.shoalapps.blobfish.data.Lemmy(webHttp) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
