@@ -50,6 +50,10 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "clip.ts"), "
     CLIP = f.read()
 PLAYLIST = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:45\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:45.0,\nclip.ts\n#EXT-X-ENDLIST\n"
 
+# The same clip under three names, smallest first as Bluesky lists them.
+SIZES = "#EXTM3U\n#EXT-X-VERSION:3\n" + "".join(
+    f'#EXT-X-STREAM-INF:BANDWIDTH={rate},CODECS="avc1.42c01e,mp4a.40.2",RESOLUTION={w}x{h}\nclip/{{n}}/{h}.m3u8\n' for w, h, rate in ((640, 360, 600000), (1280, 720, 2500000), (1920, 1080, 6000000)))
+
 
 def with_video(base, n=4, text="A post with a video"):
     return post(n, text, embed={"$type": "app.bsky.embed.video#view", "cid": "video", "playlist": f"{base}/clip.m3u8?{n}", "aspectRatio": {"width": 16, "height": 9}})
@@ -224,8 +228,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/picture.png":
             return self.answer(picture(), kind="image/png")
         if path == "/clip.m3u8":
-            return self.answer(PLAYLIST, kind="application/vnd.apple.mpegurl")
-        if path == "/clip.ts":
+            return self.answer(SIZES.replace("{n}", urlparse(self.path).query), kind="application/vnd.apple.mpegurl")
+        if path.startswith("/clip/") and path.endswith(".m3u8"):
+            return self.answer(PLAYLIST.replace("clip.ts", path.rsplit("/", 1)[1].replace("m3u8", "ts")), kind="application/vnd.apple.mpegurl")
+        if path.startswith("/clip/") and path.endswith(".ts"):
             return self.answer(CLIP, kind="video/mp2t")
         if path.startswith("/api/v3/"):
             return self.lemmy(path[8:], body)

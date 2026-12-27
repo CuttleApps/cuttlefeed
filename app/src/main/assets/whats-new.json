@@ -1,5 +1,9 @@
 [
   {
+    "title": "Sharper, smoother videos",
+    "body": "Videos now start in the highest quality your screen can show, on mobile data too. While you swipe through Videos, the next ones load ahead so they start straight away. To use less data, turn on Data Saver in Android's settings."
+  },
+  {
     "title": "Look after your things on Lemmy",
     "body": "Edit or delete your own Lemmy posts and comments, and report or block what you don't want to see. It's all under the three dots. To let someone back in, open Feeds, Lemmy, Blocked on Lemmy."
   },

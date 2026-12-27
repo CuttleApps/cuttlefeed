@@ -66,9 +66,9 @@ data class LinkCard(val uri: String, val title: String, val description: String,
 data class MediaSource(val url: String, val mimeType: String, val bitrate: Long = 0)
 @kotlinx.serialization.Serializable
 data class PlayableMedia(val sources: List<MediaSource>, val thumbnail: String?, val alt: String, val aspect: Float?, val audio: Boolean = false, val loop: Boolean = false) {
-    fun source(metered: Boolean, dataSaver: Boolean): MediaSource? {
+    fun source(dataSaver: Boolean): MediaSource? {
         sources.firstOrNull { it.mimeType.contains("mpegurl", ignoreCase = true) }?.let { return it }
-        val cap = if (dataSaver) 768_000L else if (metered) 2_500_000L else Long.MAX_VALUE
+        val cap = if (dataSaver) 768_000L else Long.MAX_VALUE
         return sources.filter { it.bitrate <= cap }.maxByOrNull { it.bitrate } ?: sources.minByOrNull { it.bitrate }
     }
 }

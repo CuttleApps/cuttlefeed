@@ -23,7 +23,8 @@ that take on your wallpaper's colours.
 - Podcasts, found by name or from those feeds, streamed or downloaded, with the screen off or the app closed too, at the speed you like with a sleep timer and a list of what to play next, carrying on where you stopped
 - Lemmy: browse communities on any server without an account, or sign in to post, edit, vote, save, subscribe, reply, report and block, with as many accounts as you like. Replies to you show in Notifications, and Search finds communities
 - One Home for all of it, newest first, or one source at a time
-- Videos to swipe through full screen, from Bluesky's video feed or the people you follow
+- Videos in the highest quality your screen can show, from the first second (less with Android's Data Saver on)
+- Videos to swipe through full screen, the next ones loaded ahead, from Bluesky's video feed or the people you follow
 - A full-screen video player: double-tap to skip, hold for double speed, captions, speed and quality, a small window (picture-in-picture), and the screen stays on while it plays
 - Pitch black theme and a post text size
 - mu-style formatting: fenced code blocks with syntax highlighting and `inline code`, alongside Bluesky's links, mentions and hashtags

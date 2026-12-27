@@ -6,7 +6,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import android.net.ConnectivityManager
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -338,15 +337,11 @@ private fun MenuHeading(text: String) {
 }
 
 private fun player(context: Context, media: PlayableMedia): ExoPlayer {
-    val connection = context.getSystemService(ConnectivityManager::class.java)
-    val saver = connection.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-    return ExoPlayer.Builder(context).build().apply {
+    return VideoLoading.player(context).apply {
         setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         setHandleAudioBecomingNoisy(true)
-        val height = if (saver) 360 else if (connection.isActiveNetworkMetered) 720 else Int.MAX_VALUE
-        trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, height).build()
         repeatMode = if (media.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        media.source(connection.isActiveNetworkMetered, saver)?.let {
+        media.source(VideoLoading.saving(context))?.let {
             setMediaItem(MediaItem.Builder().setUri(it.url).setMimeType(it.mimeType).build())
             prepare()
             playWhenReady = true
