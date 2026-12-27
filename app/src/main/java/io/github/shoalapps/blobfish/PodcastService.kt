@@ -11,6 +11,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -30,6 +31,8 @@ class PodcastPlaces(context: Context) {
         if (at < 5_000 || (length > 0 && at > length - 10_000)) edit.remove(key) else edit.putLong(key, at)
         edit.apply()
     }
+
+    fun forget(key: String) = prefs.edit().remove(key).apply()
 
     /** How fast you like to listen. */
     var speed: Float
@@ -70,6 +73,25 @@ class PodcastService : MediaSessionService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 clock.removeCallbacks(remember)
                 if (isPlaying) clock.postDelayed(remember, 10_000) else save(player)
+            }
+
+            override fun onPositionDiscontinuity(from: Player.PositionInfo, to: Player.PositionInfo, reason: Int) {
+                val left = from.mediaItem?.mediaId ?: return
+                if (left == to.mediaItem?.mediaId) return
+                when (reason) {
+                    // At its end it's finished, whatever length the server claimed.
+                    Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> places.forget(left)
+                    Player.DISCONTINUITY_REASON_SEEK -> {
+                        val length = player.currentTimeline.getWindow(from.mediaItemIndex, Timeline.Window()).durationMs
+                        places.save(left, from.positionMs, length.takeIf { it != C.TIME_UNSET } ?: 0)
+                    }
+                }
+            }
+
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                // One that's picked already starts in its place; one that simply follows doesn't.
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) return
+                places[item?.mediaId ?: return].let { if (it > 0) player.seekTo(it) }
             }
         })
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

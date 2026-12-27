@@ -148,6 +148,10 @@ data class Profile(
     val liveUrl: String? = null,
     val followsYou: Boolean = false,
     val knownFollowers: KnownFollowers? = null,
+    /** Which of their new posts you're told about. */
+    val bell: Bell = Bell.OFF,
+    /** Who may be told about them: "followers", "mutuals" or "none". */
+    val bellFor: String = "followers",
 )
 
 /** [gaps] are replies you can't see; [more] means the conversation goes on below what was loaded. */
@@ -842,6 +846,8 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         },
         followsYou = o["viewer"].obj.str("followedBy") != null,
         knownFollowers = KnownFollowers.parse(o["viewer"].obj, ::parseAuthor),
+        bell = Bell.parse(o["viewer"].obj?.get("activitySubscription").obj),
+        bellFor = o["associated"].obj?.get("activitySubscription").obj.str("allowSubscriptions") ?: "followers",
     )
 
 

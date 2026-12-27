@@ -658,6 +658,12 @@ def lists():
     adb(f"am force-stop {PKG}")
     launch("https://bsky.app/profile/friend.test")
     tap("More options")
+    tap("Notify me of new posts")
+    tap("New posts and replies")
+    shot("bell")
+    tap("Save")
+    asked("to hear about their posts", lambda m, p, b: p.endswith("putActivitySubscription") and b["subject"] and b["activitySubscription"] == {"post": True, "reply": True})
+    tap("More options")
     tap("Add to lists")
     see("Lists with @")
     tap("Pretend pals")
@@ -889,6 +895,46 @@ def download_outside():
     see("Downloaded", exact=True, seconds=60)
 
 
+def up_next():
+    """One episode follows another by itself, and the list is still there after the app was closed."""
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("RSS")
+    tap("All articles")
+    tap("The second article")
+    tap("Add to Up next")
+    see("Remove from Up next", exact=True)
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("RSS")
+    tap("Up next")
+    see("The second article")
+    shot("up-next-list")
+    tap("All articles")
+    tap("The first article")
+    see("Next unread", exact=True)
+    # It may have been stopped halfway before.
+    tap("Carry on from" if on_screen("Carry on from") else "Listen to this episode", exact=False)
+    see("Pause", exact=True, seconds=60)
+    see("Next episode", exact=True)
+    see("The second article")
+    shot("up-next")
+    for _ in range(4):
+        if on_screen("Forward 30 seconds"):
+            tap("Forward 30 seconds")
+    # Its own controls are gone, and the bar has the next one.
+    see("Listen to this episode", exact=True)
+    see("The second article")
+    see("Pause", exact=True)
+    time.sleep(2)
+    playing, _ = media_state()
+    if playing != 3:
+        fail(f"the next episode isn't playing (state {playing})")
+    print("ok: the next episode plays by itself", flush=True)
+    shot("up-next-followed")
+    tap("Close", exact=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     trust_this_computer()
@@ -916,6 +962,7 @@ def main():
                                ("Two Lemmy accounts", lemmy_accounts, False),
                                ("Phone notifications", phone_notifications, False),
                                ("Downloading outside the app", download_outside, False),
+                               ("Up next", up_next, False),
                                ("Pinning a post", pin, False),
                                ("Lists of people", lists, False),
                                ("A real podcast", real_podcast, False)):

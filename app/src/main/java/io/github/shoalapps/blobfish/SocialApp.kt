@@ -75,6 +75,10 @@ object Graph {
         }.build()
     }
     val rss by lazy { io.github.shoalapps.blobfish.data.RssStore(java.io.File(app.filesDir, "rss"), fetch = io.github.shoalapps.blobfish.data.RssStore.fetcher(webHttp)) }
+    val upNext by lazy {
+        val prefs = app.getSharedPreferences("up-next", android.content.Context.MODE_PRIVATE)
+        io.github.shoalapps.blobfish.data.UpNext(prefs.getString("keys", null)) { prefs.edit().putString("keys", it).apply() }
+    }
     val episodes by lazy { io.github.shoalapps.blobfish.data.Episodes(java.io.File(app.filesDir, "episodes"), webHttp) }
     val links by lazy { io.github.shoalapps.blobfish.data.LinkPreviews(webHttp) }
     val lemmy by lazy { io.github.shoalapps.blobfish.data.Lemmy(webHttp) }

@@ -1,5 +1,13 @@
 [
   {
+    "title": "Line up podcasts",
+    "body": "Add episodes to Up next and they play one after another, screen off or not. You can put them in the order you like, and the list is kept when you close the app."
+  },
+  {
+    "title": "Hear when someone posts",
+    "body": "Choose the Bluesky accounts whose new posts you want to be told about. Open the menu on the profile of someone you follow, then tap Notify me of new posts."
+  },
+  {
     "title": "Long episodes download fully",
     "body": "Downloading a long podcast episode carries on when you leave the app, and if you allow notifications, one shows how far it is."
   },
