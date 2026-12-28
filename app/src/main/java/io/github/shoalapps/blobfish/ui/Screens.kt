@@ -1886,7 +1886,7 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                 row { sh -> Link("Staying up to date", "For developers: what Bluesky and X have changed, and features still to add", sh) { compatibility = true } }
                 row { sh -> Link("Privacy policy", "What CuttleFeed sends, and to whom", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.site + "/privacy.html") } }
                 row { sh -> Link("Legal", "Licences, trademarks and notices", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.site + "/legal.html") } }
-                row { sh -> Link("Source code", "github.com/${io.github.shoalapps.blobfish.Addresses.OWNER}/butterflyfish", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.REPO) } }
+                row { sh -> Link("Source code", "github.com/${io.github.shoalapps.blobfish.Addresses.OWNER}/cuttlefeed", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.REPO) } }
                 row { sh -> Link("Cuttle Apps", "All the apps and their credits", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.site) } }
                 row { sh ->
                     Link("GNU GPL v3 or later", "Free software. Not affiliated with or endorsed by Bluesky Social PBC.", sh) {
