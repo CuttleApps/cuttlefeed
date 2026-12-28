@@ -177,7 +177,13 @@ def pretend_to_be_twitter():
     with open("/tmp/smoke-hosts", "w") as f:
         f.write("127.0.0.1 localhost\n::1 ip6-localhost\n" + "".join(f"10.0.2.2 {h}\n" for h in pretend_twitter.HOSTS))
     sh("adb", "push", "/tmp/smoke-hosts", "/data/local/tmp/hosts", ok=True)
-    print(adb("chmod 644 /data/local/tmp/hosts && chcon u:object_r:system_file:s0 /data/local/tmp/hosts && mount -o bind /data/local/tmp/hosts /system/etc/hosts && ping -c 1 x.com", ok=True))
+    print(adb("chmod 644 /data/local/tmp/hosts && chcon u:object_r:system_file:s0 /data/local/tmp/hosts && mount -o bind /data/local/tmp/hosts /system/etc/hosts", ok=True))
+    # Right after starting, the phone isn't connected to anything yet.
+    for _ in range(30):
+        if "1 received" in adb("ping -c 1 -W 2 x.com"):
+            return
+        time.sleep(3)
+    raise SystemExit("The emulator can't find the pretend Twitter")
 
 
 def choose_server():

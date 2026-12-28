@@ -57,7 +57,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 ci/smoke.py app/build/outputs/apk/release/app-release.apk
+          script: python3 ci/smoke.py app/build/outputs/apk/release/app-release.apk 'Bluesky with an app password' RSS Lemmy 'Two Lemmy accounts' 'Twitter beside the rest'
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v7
