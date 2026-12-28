@@ -1019,6 +1019,8 @@ def edited():
     """A post that was changed says so, and shows what it said before."""
     adb(f"am force-stop {PKG}")
     launch()
+    # Home opens where it was left, which was RSS.
+    tap("Bluesky")
     see("Edited", exact=True)
     tap("Hello from the pretend server")
     tap("Edited ", exact=False)
