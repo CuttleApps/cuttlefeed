@@ -150,7 +150,7 @@ def answer(handler, method, base_picture):
             return handler.answer({"data": {"user": {"result": user(who)}}} if who else {"data": {}})
         if name == "TweetDetail":
             n = int(query["id"])
-            focus = next((t for t in foryou() + following(0) if t["rest_id"] == str(n)), None) or tweet(n, VIEWER, "My own post on Twitter", 200)
+            focus = next((t for t in foryou() + [t for page in range(4) for t in following(page)] if t["rest_id"] == str(n)), None) or tweet(n, VIEWER, "My own post on Twitter", 200)
             reply = tweet(900, KIM, "A reply on Twitter", 5, in_reply_to_status_id_str=str(n))
             page = timeline([focus])
             page["data"]["home"]["home_timeline_urt"]["instructions"][0]["entries"].append({"entryId": "conversationthread-900", "content": {"items": [{"item": {"itemContent": {"tweet_results": {"result": reply}}}}]}})

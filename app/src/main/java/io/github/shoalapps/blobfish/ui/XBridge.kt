@@ -58,7 +58,13 @@ object XBridge {
             if (/\/badge_count\.json/.test(url)) return 'BadgeCount';
             return null;
           };
-          const pass = (url, status, text) => { const kind = kindOf(url); if (kind && window.BlobfishX && status === 200) window.BlobfishX.onData(kind, text); };
+          const pass = (url, status, text) => { 
+            const kind = kindOf(url);
+            if (!kind || !window.BlobfishX || status !== 200) return;
+            // More of a list came, so there's no need to go on scrolling for it.
+            if (/Timeline|UserTweets|UserMedia|NotificationsAll/.test(kind)) window.__blobfishLists = (window.__blobfishLists || 0) + 1;
+            window.BlobfishX.onData(kind, text);
+          };
           const open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
           XMLHttpRequest.prototype.open = function (m, u) { this.__blobfishUrl = String(u); return open.apply(this, arguments); };
           XMLHttpRequest.prototype.send = function () {
@@ -184,8 +190,21 @@ object XBridge {
       } catch (e) { return 'full'; }
     })(__PATH__)"""
 
-    /** Asks the website for more of the list it's showing, by scrolling to its end. */
-    private fun more(v: WebView) = v.evaluateJavascript("window.scrollTo(0, document.body.scrollHeight)", null)
+    /**
+     * Asks the website for more of the list it's showing, by scrolling to its end. It may still be busy
+     * with the last page and miss that, so this goes on until something comes.
+     */
+    private fun more(v: WebView) = v.evaluateJavascript("""(function () {
+      const had = window.__blobfishLists || 0; let tries = 0;
+      const step = () => {
+        if ((window.__blobfishLists || 0) !== had || ++tries > 20) return;
+        // Moving up a little first makes it a scroll even from the very end.
+        window.scrollBy(0, -300);
+        setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
+        setTimeout(step, 1000);
+      };
+      step();
+    })()""", null)
 
     /** Your home timeline: "For you", or "Following" (newest first). A non-null [cursor] means "more". */
     suspend fun home(following: Boolean, cursor: String?): Page<FeedItem> {
