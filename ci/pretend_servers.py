@@ -333,7 +333,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer({"error": "not_logged_in"}, 401)
             if name == "comment/mark_as_read":
                 lemmy_read.add(body["comment_reply_id"])
-        site = {"site_view": {"site": {"name": "Pretend Lemmy"}}}
+        site = {"site_view": {"site": {"name": "Pretend Lemmy"}}, "all_languages": [
+            {"id": 0, "code": "und", "name": "Undetermined"}, {"id": 32, "code": "de", "name": "Deutsch"}, {"id": 37, "code": "en", "name": "English"}, {"id": 47, "code": "fr", "name": "Français"}]}
         if signed_in:
             site["my_user"] = {"local_user_view": {"person": {"name": me}}, "person_blocks": [{"person": {"id": 24, "name": me}, "target": {"id": 21, "name": "lem", "actor_id": "https://example.com/u/lem"}}], "community_blocks": []}
         return self.answer({
@@ -348,7 +349,7 @@ class Handler(BaseHTTPRequestHandler):
                 {"comment": {"id": 75, "path": "0.75", "content": "Something I said", "published": NOW}, "creator": {"id": 24, "name": "lemtester", "actor_id": "https://10.0.2.2:8443/u/lemtester"}, "counts": {"score": 1, "child_count": 0}}]},
             "community/list": {"communities": [LEMMY_COMMUNITY]},
             "search": {"communities": [LEMMY_COMMUNITY]},
-            "community": {"community_view": LEMMY_COMMUNITY},
+            "community": {"community_view": LEMMY_COMMUNITY, "discussion_languages": [0, 32, 37]},
         }.get(name, {}))
 
 

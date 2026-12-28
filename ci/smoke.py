@@ -785,8 +785,15 @@ def lemmy_write():
     adb("input keyevent KEYCODE_BACK")
     time.sleep(1)
     shot("lemmy-write")
+    tap("Automatic", scroll=True)
+    see("English", exact=True)
+    if on_screen("Français"):
+        fail("a language is offered that the community doesn't take")
+    shot("lemmy-language")
+    tap("Deutsch")
+    see("Deutsch", exact=True)
     tap("Post")
-    asked("sent the post", lambda m, p, b: m == "POST" and p == "/api/v3/post" and b.get("name") == "Written on a phone" and b.get("body") == "Hello" and b.get("community_id") == 5 and "url" not in b)
+    asked("sent the post", lambda m, p, b: m == "POST" and p == "/api/v3/post" and b.get("name") == "Written on a phone" and b.get("body") == "Hello" and b.get("community_id") == 5 and b.get("language_id") == 32 and "url" not in b)
     see("A pretend comment")
 
 

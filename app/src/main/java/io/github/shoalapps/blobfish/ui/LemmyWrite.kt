@@ -3,16 +3,20 @@
 package io.github.shoalapps.blobfish.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +48,7 @@ import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.Lemmy
 import io.github.shoalapps.blobfish.data.LemmyAccount
 import io.github.shoalapps.blobfish.data.LemmyCommunity
+import io.github.shoalapps.blobfish.data.LemmyLanguage
 import io.github.shoalapps.blobfish.data.WebAddress
 import io.github.shoalapps.common.ui.LocalisedIcon as Icon
 import io.github.shoalapps.common.ui.LocalisedText as Text
@@ -61,6 +66,10 @@ fun LemmyWriteScreen(to: String?, onBack: () -> Unit, onPosted: (Long) -> Unit) 
     var link by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
     var nsfw by rememberSaveable { mutableStateOf(false) }
+    // The language's number on this server and its name, or neither to leave it to the server.
+    var language by rememberSaveable { mutableStateOf<Long?>(null) }
+    var languageName by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var leaving by remember { mutableStateOf(false) }
@@ -91,7 +100,7 @@ fun LemmyWriteScreen(to: String?, onBack: () -> Unit, onPosted: (Long) -> Unit) 
                             val where = community ?: return@Button
                             busy = true; error = null
                             scope.launch {
-                                try { onPosted(Graph.lemmy.write(me, where.id, title, link, body, nsfw).id) }
+                                try { onPosted(Graph.lemmy.write(me, where.id, title, link, body, nsfw, language).id) }
                                 // What you wrote stays put.
                                 catch (e: CancellationException) { throw e } catch (e: Exception) { error = friendly(e); busy = false }
                             }
@@ -108,7 +117,7 @@ fun LemmyWriteScreen(to: String?, onBack: () -> Unit, onPosted: (Long) -> Unit) 
             else -> Column(inside.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).wrapContentWidth().widthIn(max = 680.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("To !$address", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    TextButton(enabled = !busy, onClick = { address = null; community = null; error = null }) { Text("Change") }
+                    TextButton(enabled = !busy, onClick = { address = null; community = null; error = null; language = null; languageName = null }) { Text("Change") }
                 }
                 error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -124,9 +133,15 @@ fun LemmyWriteScreen(to: String?, onBack: () -> Unit, onPosted: (Long) -> Unit) 
                     Text("Adult content", modifier = Modifier.weight(1f))
                     Switch(nsfw, { nsfw = it }, enabled = !busy)
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Language", modifier = Modifier.weight(1f))
+                    TextButton(enabled = !busy && community != null, onClick = { choosing = true }) { Text(languageName ?: "Automatic", localise = languageName == null) }
+                }
             }
         }
     }
+    val where = community
+    if (choosing && account != null && where != null) LanguageChoice(account, where, onDismiss = { choosing = false }) { language = it?.id; languageName = it?.name; choosing = false }
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
         title = { Text("Discard this post?") },
@@ -134,6 +149,42 @@ fun LemmyWriteScreen(to: String?, onBack: () -> Unit, onPosted: (Long) -> Unit) 
         dismissButton = { TextButton(onClick = { leaving = false }) { Text("Keep writing") } },
     )
 }
+
+/** The languages [community] takes. Null leaves the choice to the server. */
+@Composable
+private fun LanguageChoice(account: LemmyAccount, community: LemmyCommunity, onDismiss: () -> Unit, onChoose: (LemmyLanguage?) -> Unit) {
+    var languages by remember { mutableStateOf<List<LemmyLanguage>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(account, community.id) {
+        try { languages = Graph.lemmy.languages(account, community.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = friendly(e) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Language") },
+        text = {
+            Column {
+                val all = languages
+                when {
+                    error != null -> Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    all == null -> CenterLoading()
+                    else -> {
+                        if (all.size > 12) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search languages") }, singleLine = true)
+                        LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                            if (query.isBlank()) item { LanguageRow { onChoose(null) } }
+                            items(all.filter { it.name.contains(query.trim(), true) }, key = { it.id }) { l -> LanguageRow(l.name) { onChoose(l) } }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun LanguageRow(name: String? = null, onClick: () -> Unit) =
+    Text(name ?: "Automatic", localise = name == null, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp))
 
 @Composable
 private fun CommunityChoice(account: LemmyAccount, modifier: Modifier, onChoose: (LemmyCommunity) -> Unit) {

@@ -1,5 +1,9 @@
 [
   {
+    "title": "Say which language you post in",
+    "body": "Writing on Lemmy? Tap Language under your post to mark it, so it reaches people who read that language. Some communities only take certain ones, and you're shown just those."
+  },
+  {
     "title": "New episodes, ready to play",
     "body": "Let a podcast download its newest episodes by itself. Open Feeds, RSS, then the podcast's menu, and tap Download new episodes. It waits for Wi-Fi and keeps the newest 3."
   },

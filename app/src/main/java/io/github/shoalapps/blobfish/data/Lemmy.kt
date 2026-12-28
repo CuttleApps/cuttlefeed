@@ -59,6 +59,9 @@ data class LemmyPost(
     val isPicture get() = url != null && Lemmy.isPicture(url)
 }
 
+/** A language to mark posts with, by the name its own speakers use. */
+data class LemmyLanguage(val id: Long, val name: String)
+
 /** What you've blocked on your server. */
 data class LemmyBlocks(val people: List<LemmyPerson>, val communities: List<LemmyCommunity>)
 
@@ -199,13 +202,19 @@ class Lemmy(private val http: OkHttpClient) {
         else call(account, "POST", "comment/mark_as_read", body = buildJsonObject { put("comment_reply_id", id); put("read", true) })
     }
 
+    /** The languages this community takes, the ones you read first. */
+    suspend fun languages(account: LemmyAccount, community: Long): List<LemmyLanguage> =
+        languages(call(account, "GET", "site"), call(account, "GET", "community", mapOf("id" to "$community")))
+
     /** Posts to a community and returns the post as everyone sees it. [url] and [body] may be blank. */
-    suspend fun write(account: LemmyAccount, community: Long, title: String, url: String, body: String, nsfw: Boolean): LemmyPost =
+    suspend fun write(account: LemmyAccount, community: Long, title: String, url: String, body: String, nsfw: Boolean, language: Long? = null): LemmyPost =
         post(call(account, "POST", "post", body = buildJsonObject {
             put("community_id", community); put("name", title.trim()); put("nsfw", nsfw)
             // A plain http address stays as you gave it: not every website has the secure kind.
             (url.trim().takeIf { it.startsWith("http://", true) } ?: WebAddress.typed(url)).let { if (url.isNotBlank() && it != null) put("url", it) }
             body.trim().takeIf { it.isNotEmpty() }?.let { put("body", it) }
+            // Without one, the server chooses.
+            language?.let { put("language_id", it) }
         }).o("post_view")) ?: throw LemmyException(200, null, "Something went wrong. Try again.")
 
     /** Changes your post's words. Its link stays as it was. */
@@ -255,7 +264,7 @@ class Lemmy(private val http: OkHttpClient) {
             "only_mods_can_post_in_community" -> "Only this community's moderators can post here."
             "invalid_post_title" -> "That title isn't allowed. It needs 3 to 200 characters."
             "invalid_url" -> "That doesn't look like a web address."
-            "language_not_allowed" -> "This community only takes posts marked with its own languages, which CuttleFeed can't set yet."
+            "language_not_allowed" -> "This community only takes certain languages. When you write a post, choose one of them under Language."
             "downvotes_are_disabled" -> "This server doesn't have downvotes."
             else -> when (status) {
                 401 -> "Your Lemmy sign-in has ended. Sign in again."
@@ -276,6 +285,17 @@ class Lemmy(private val http: OkHttpClient) {
 
         internal fun blocks(site: JsonObject): LemmyBlocks = site.o("my_user").let { me ->
             LemmyBlocks(me.a("person_blocks").mapNotNull { (it as? JsonObject).o("target")?.let(::person) }, me.a("community_blocks").mapNotNull { community(it as? JsonObject) })
+        }
+
+        internal fun languages(site: JsonObject, community: JsonObject): List<LemmyLanguage> {
+            fun ids(o: JsonObject?) = o.a("discussion_languages").mapNotNullTo(HashSet()) { (it as? JsonPrimitive)?.content?.toLongOrNull() }
+            val taken = ids(community)
+            val yours = ids(site.o("my_user"))
+            return site.a("all_languages").mapNotNull { it as? JsonObject }
+                // "Undetermined" is what a post gets when nobody chooses.
+                .mapNotNull { l -> l.s("name")?.takeIf { l.s("code") != "und" }?.let { LemmyLanguage(l.n("id"), it) } }
+                .filter { taken.isEmpty() || it.id in taken }
+                .sortedWith(compareBy({ it.id !in yours }, { it.name.lowercase() }))
         }
 
         internal fun person(o: JsonObject?): LemmyPerson {
