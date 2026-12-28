@@ -65,7 +65,7 @@ object Alerts {
         clearChats(context)
     }
 
-    /** Whether any feed has its bell on, noted here so it's known without reading the feeds from disk. */
+    /** Whether any feed has its bell on or downloads its episodes, noted here so it's known without reading the feeds from disk. */
     private fun rssOn(context: Context) = prefs(context).getBoolean("rss", false)
 
     /** Turns one feed's bell on or off. Bluesky's and Lemmy's notifications are a setting of their own. */
@@ -75,8 +75,15 @@ object Alerts {
         if (on) schedule(context)
     }
 
+    /** Turns downloading one podcast's new episodes on or off. */
+    suspend fun setDownload(context: Context, url: String, on: Boolean) {
+        Graph.rss.setDownload(url, on)
+        noteRss(context)
+        if (on) schedule(context)
+    }
+
     private fun noteRss(context: Context) {
-        val any = Graph.rss.state.value.feeds.any { it.notify }
+        val any = Graph.rss.state.value.feeds.any { it.notify || it.download }
         prefs(context).edit().putBoolean("rss", any).apply()
         if (!any && !Graph.store.settings.value.systemNotifications) androidx.work.WorkManager.getInstance(context).cancelUniqueWork(WORK)
     }
@@ -128,13 +135,18 @@ object Alerts {
     }
 
     private suspend fun checkRss(context: Context) {
-        if (!rssOn(context) || !allowed(context) || !Graph.offline.allowed()) return
+        if (!rssOn(context) || !Graph.offline.allowed()) return
         Graph.rss.load()
-        // A feed you've removed may have been the last with its bell on.
+        // A feed you've removed may have been the last to check.
         noteRss(context)
         val recent = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
         // Websites sometimes list old articles again as if they were new.
-        val articles = Graph.rss.refresh(which = { it.notify }).filter { it.at > recent }.sortedByDescending { it.at }
+        val bells = allowed(context)
+        val arrived = Graph.rss.refresh(which = { it.download || it.notify && bells })
+        // Not left to the app's own watch over the feeds: it may be gone once this check is over.
+        Graph.downloadNew(Graph.rss.state.value)
+        val told = Graph.rss.state.value.feeds.filter { it.notify }.mapTo(HashSet()) { it.url }
+        val articles = if (bells) arrived.filter { it.at > recent && it.feed in told }.sortedByDescending { it.at } else emptyList()
         if (articles.isNotEmpty()) showRss(context, articles)
     }
 

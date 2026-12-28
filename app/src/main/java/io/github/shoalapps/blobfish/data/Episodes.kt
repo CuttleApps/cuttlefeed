@@ -50,13 +50,14 @@ class Episodes(private val dir: File, private val http: OkHttpClient) {
     /** The episode's file, if it's been downloaded. */
     fun file(key: String): File? = File(dir, name(key)).takeIf { it.isFile }
 
-    fun download(context: Context, key: String, title: String, audio: String) {
+    /** [alone]: nobody asked for this one just now, so it waits for Wi-Fi and doesn't complain. */
+    fun download(context: Context, key: String, title: String, audio: String, alone: Boolean = false) {
         _failed.update { it - key }
-        _coming.update { it + (key to 0f) }
+        if (!alone) _coming.update { it + (key to 0f) }
         val request = OneTimeWorkRequestBuilder<EpisodeWorker>()
-            .setInputData(workDataOf(KEY to key, TITLE to title, ADDRESS to address(audio)))
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresStorageNotLow(true).build())
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.SECONDS).build()
+            .setInputData(workDataOf(KEY to key, TITLE to title, ADDRESS to address(audio), ALONE to alone))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(if (alone) NetworkType.UNMETERED else NetworkType.CONNECTED).setRequiresStorageNotLow(true).build())
+            .apply { if (alone) setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES) else setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.SECONDS) }.build()
         WorkManager.getInstance(context).enqueueUniqueWork(name(key), ExistingWorkPolicy.REPLACE, request)
     }
 
@@ -118,6 +119,9 @@ class Episodes(private val dir: File, private val http: OkHttpClient) {
     /** You've been told it didn't work. */
     fun told(key: String) = _failed.update { it - key }
 
+    /** It isn't on its way any more, for now or for good. */
+    internal fun stopped(key: String) = _coming.update { it - key }
+
     internal fun gaveUp(key: String) {
         _coming.update { it - key }
         _failed.update { it + key }
@@ -127,6 +131,7 @@ class Episodes(private val dir: File, private val http: OkHttpClient) {
         internal const val KEY = "key"
         internal const val TITLE = "title"
         internal const val ADDRESS = "address"
+        internal const val ALONE = "alone"
         private const val PART = ".part"
 
         /** Android refuses unprotected addresses, and nearly every podcast server answers on both. */
@@ -139,6 +144,7 @@ class EpisodeWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val key = inputData.getString(Episodes.KEY) ?: return Result.failure()
         val address = inputData.getString(Episodes.ADDRESS) ?: return Result.failure()
+        val alone = inputData.getBoolean(Episodes.ALONE, false)
         return try {
             coroutineScope {
                 val showing = launch { show(key, inputData.getString(Episodes.TITLE).orEmpty()) }
@@ -147,11 +153,18 @@ class EpisodeWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             }
             Result.success()
         } catch (_: IOException) {
-            if (runAttemptCount < 3) Result.retry() else { Graph.episodes.gaveUp(key); Result.failure() }
+            when {
+                runAttemptCount < (if (alone) 9 else 3) -> Result.retry()
+                alone -> Result.failure()
+                else -> { Graph.episodes.gaveUp(key); Result.failure() }
+            }
         } catch (_: IllegalArgumentException) {
             // Not an address at all.
-            Graph.episodes.gaveUp(key)
+            if (!alone) Graph.episodes.gaveUp(key)
             Result.failure()
+        } finally {
+            // Until it tries again, which can take hours, you can still ask for it yourself.
+            if (alone) Graph.episodes.stopped(key)
         }
     }
 
