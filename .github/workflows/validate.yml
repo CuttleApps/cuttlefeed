@@ -27,6 +27,8 @@ jobs:
 
   release-build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # for the ci-shots branch only
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -55,7 +57,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 ci/smoke.py app/build/outputs/apk/release/app-release.apk
+          script: python3 ci/smoke.py app/build/outputs/apk/release/app-release.apk Twitter
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v7
@@ -63,3 +65,13 @@ jobs:
           name: smoke-test
           path: shots
           if-no-files-found: ignore
+      - name: Put them on the ci-shots branch too, where they can be looked at without downloading
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          mkdir -p shots && cp -r shots "$RUNNER_TEMP/look" && cd "$RUNNER_TEMP/look"
+          git init -q -b ci-shots
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -qm "Emulator run ${{ github.run_number }}" || exit 0
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-shots

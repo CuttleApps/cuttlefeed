@@ -3,7 +3,7 @@
 Runs the app on an Android emulator the way it's released, with unused code taken out, and fails if
 something that should work doesn't: both ways of signing in, reading, liking, video, RSS and Lemmy. It talks
 to ci/pretend_servers.py, so no account is needed and nothing depends on anyone's server being up.
-Usage: python3 ci/smoke.py app-release.apk
+Usage: python3 ci/smoke.py app-release.apk [only these sections, by name]
 """
 import os
 import re
@@ -13,6 +13,7 @@ import time
 import xml.etree.ElementTree as ET
 
 import pretend_servers
+import pretend_twitter
 
 PKG = "io.github.shoalapps.blobfish"
 HOST = "10.0.2.2:8443"  # this computer, as the emulator sees it
@@ -157,7 +158,7 @@ def launch(link=None):
 def trust_this_computer():
     """Makes a certificate for the pretend servers and has the emulator trust it."""
     sh("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", "/tmp/smoke.key", "-out", "/tmp/smoke.pem",
-       "-subj", "/CN=CuttleFeed smoke test", "-addext", "subjectAltName=IP:10.0.2.2", ok=True)
+       "-subj", "/CN=CuttleFeed smoke test", "-addext", "subjectAltName=IP:10.0.2.2," + ",".join(f"DNS:{h}" for h in pretend_twitter.HOSTS), ok=True)
     name = sh("openssl", "x509", "-subject_hash_old", "-noout", "-in", "/tmp/smoke.pem", ok=True).split()[0] + ".0"
     sh("adb", "root")
     sh("adb", "wait-for-device")
@@ -166,6 +167,17 @@ def trust_this_computer():
     # The system folder can't be written to, so a copy with one more certificate goes on top of it.
     print(adb(f"mkdir -p /data/local/tmp/certs && cp {CERTS}/* /data/local/tmp/certs/ && mount -t tmpfs tmpfs {CERTS} && "
               f"cp /data/local/tmp/certs/* /data/local/tmp/{name} {CERTS}/ && chmod 644 {CERTS}/* && chcon u:object_r:system_file:s0 {CERTS} {CERTS}/* && ls {CERTS} | wc -l", ok=True))
+
+
+def pretend_to_be_twitter():
+    """Has the emulator look for Twitter's website on this computer, on the port websites use."""
+    if os.geteuid():
+        sh("sudo", "-n", "sysctl", "-w", "net.ipv4.ip_unprivileged_port_start=443", ok=True)
+    pretend_servers.start(443, "/tmp/smoke.pem", "/tmp/smoke.key")
+    with open("/tmp/smoke-hosts", "w") as f:
+        f.write("127.0.0.1 localhost\n::1 ip6-localhost\n" + "".join(f"10.0.2.2 {h}\n" for h in pretend_twitter.HOSTS))
+    sh("adb", "push", "/tmp/smoke-hosts", "/data/local/tmp/hosts", ok=True)
+    print(adb("chmod 644 /data/local/tmp/hosts && chcon u:object_r:system_file:s0 /data/local/tmp/hosts && mount -o bind /data/local/tmp/hosts /system/etc/hosts && ping -c 1 x.com", ok=True))
 
 
 def choose_server():
@@ -1054,10 +1066,35 @@ def new_episodes():
     shot("new-episode-here")
 
 
+def twitter():
+    """How Twitter looked while it was a page of its own."""
+    app_password()
+    adb("input keyevent KEYCODE_HOME")
+    launch("blobfish://you")
+    tap("Switch account")
+    see("Accounts", exact=True)
+    shot("before-accounts")
+    adb("input keyevent KEYCODE_BACK")
+    launch("blobfish://x")
+    time.sleep(10)
+    shot("before-signin")
+    adb("input tap 540 1300")
+    see("The tide pools", seconds=90)
+    time.sleep(4)
+    shot("before-twitter-home")
+    tap("Search")
+    time.sleep(3)
+    shot("before-twitter-search")
+    tap("You")
+    see("My own post on Twitter", seconds=60)
+    shot("before-twitter-you")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     trust_this_computer()
     pretend_servers.start(8443, "/tmp/smoke.pem", "/tmp/smoke.key")
+    pretend_to_be_twitter()
     print(sh("adb", "install", "-r", "-g", sys.argv[1], timeout=240, ok=True))
     adb("settings put secure show_ime_with_hard_keyboard 0")
     adb("svc power stayon true")
@@ -1068,7 +1105,8 @@ def main():
     settle()
     failures = []
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
-    for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
+    only = sys.argv[2:]
+    for name, walk, afresh in (("Twitter", twitter, True), ("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
                                ("Video", video, False), ("Clearing notifications", notifications_clear, False),
                                ("Swiping through videos", videos, False), ("Posting a video", post_video, False),
                                ("Sharing into the app", share, False),
@@ -1088,6 +1126,8 @@ def main():
                                ("Pinning a post", pin, False),
                                ("Lists of people", lists, False),
                                ("A real podcast", real_podcast, False)):
+        if only and name not in only:
+            continue
         print(f"== {name}", flush=True)
         settle(60)
         sh("adb", "logcat", "-b", "crash", "-c")

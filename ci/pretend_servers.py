@@ -17,6 +17,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import pretend_twitter
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
@@ -208,6 +209,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         base = "https://" + self.headers["Host"]
         seen.append((self.command, path, body))
+        if self.headers["Host"] in pretend_twitter.HOSTS:
+            return pretend_twitter.answer(self, self.command, picture)
         if path == "/feed.xml":
             return self.answer(feed(base), kind="application/rss+xml")
         if path == "/story":
