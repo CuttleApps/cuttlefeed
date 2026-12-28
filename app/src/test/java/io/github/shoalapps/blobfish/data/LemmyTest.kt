@@ -102,4 +102,12 @@ class LemmyTest {
         assertEquals(listOf(9L), blocks.people.map { it.id }); assertEquals(listOf("pics@c.org"), blocks.communities.map { it.address })
         assertEquals(LemmyBlocks(emptyList(), emptyList()), Lemmy.blocks(json("{}")))
     }
+
+    @Test fun `offers the languages a community takes, yours first`() {
+        val site = json("""{"all_languages":[{"id":0,"code":"und","name":"Undetermined"},{"id":37,"code":"en","name":"English"},{"id":32,"code":"de","name":"Deutsch"},{"id":47,"code":"fr","name":"Français"}],
+            "my_user":{"discussion_languages":[0,47]}}""")
+        assertEquals(listOf("Français", "Deutsch", "English"), Lemmy.languages(site, json("""{"discussion_languages":[]}""")).map { it.name })
+        assertEquals(listOf(47L, 37L), Lemmy.languages(site, json("""{"discussion_languages":[0,37,47]}""")).map { it.id })
+        assertEquals(emptyList<LemmyLanguage>(), Lemmy.languages(json("{}"), json("{}")))
+    }
 }
