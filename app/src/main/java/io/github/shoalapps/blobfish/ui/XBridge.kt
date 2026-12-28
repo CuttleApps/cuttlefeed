@@ -207,17 +207,45 @@ object XBridge {
     })()""", null)
 
     /** Your home timeline: "For you", or "Following" (newest first). A non-null [cursor] means "more". */
-    suspend fun home(following: Boolean, cursor: String?): Page<FeedItem> {
-        val started = android.os.SystemClock.elapsedRealtime()
+    suspend fun home(following: Boolean, cursor: String?, seen: MutableSet<String>): Page<FeedItem> {
         val op = if (following) "HomeLatestTimeline" else "HomeTimeline"
+        if (cursor == null) {
+            val started = android.os.SystemClock.elapsedRealtime()
+            val page = TwitterParse.timeline(homePage(following, op, first = true))
+            if (io.github.shoalapps.blobfish.BuildConfig.DEBUG)
+                android.util.Log.d("XTiming", "home parsed in ${android.os.SystemClock.elapsedRealtime() - started}ms (${page.items.size} items)")
+            page.items.mapTo(seen) { it.post.uri }
+            return page
+        }
+        // If the website moved elsewhere since (a post you opened), it starts from the top again, so
+        // go down past what's already been shown before handing anything on.
+        repeat(MAX_CATCH_UP) {
+            val before = synchronized(this) { latest[op] }
+            val root = homePage(following, op, first = false)
+            if (root === before) return Page(emptyList(), null) // Nothing more came.
+            val page = TwitterParse.timeline(root)
+            val last = page.items.lastOrNull()?.post?.uri ?: return Page(emptyList(), null)
+            if (last !in seen || page.cursor == null) {
+                page.items.mapTo(seen) { it.post.uri }
+                return page
+            }
+        }
+        return Page(emptyList(), null)
+    }
+
+    /** Whether the last part of a Home list that came was its beginning, and not something further down. */
+    @Volatile private var atBeginning = false
+    private const val MAX_CATCH_UP = 12
+
+    /** The next part of a Home list the website is showing, or its [first] if it's showing something else. */
+    private suspend fun homePage(following: Boolean, op: String, first: Boolean): JsonObject {
         val onHome = withContext(Dispatchers.Main) {
             view().url?.substringBefore('?')?.trimEnd('/') == "https://x.com/home"
         }
         // Whether the website still shows this list, rather than a post or profile opened since, or the other tab.
         val showing = onHome && lastHomeOp == op
-        val root = (if (cursor == null && showing) fresh(op, 30_000) else null) ?: request(op, cachedOk = cursor == null || showing) { v ->
-            // Back on the list it starts from the top again; the pages you've seen are skipped as they come.
-            if (cursor != null && showing) more(v)
+        val root = (if (first && showing && atBeginning) fresh(op, 30_000) else null) ?: request(op, cachedOk = first || showing) { v ->
+            if (!first && showing) more(v)
             else {
                 // The website opens on whichever tab you last used, so press the one wanted.
                 val label = if (following) "Following" else "For you"
@@ -226,11 +254,9 @@ object XBridge {
             }
         }
         lastHomeOp = op
-        return TwitterParse.timeline(root).let {
-            if (io.github.shoalapps.blobfish.BuildConfig.DEBUG && cursor == null)
-                android.util.Log.d("XTiming", "home parsed in ${android.os.SystemClock.elapsedRealtime() - started}ms (${it.items.size} items)")
-            if (it.items.isEmpty() && cursor != null) it.copy(cursor = null) else it
-        }
+        // Asking for more after the website went elsewhere brings the beginning again.
+        atBeginning = first || !showing
+        return root
     }
 
     /** Someone's profile, by handle. */

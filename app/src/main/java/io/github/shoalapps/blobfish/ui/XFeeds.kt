@@ -19,7 +19,9 @@ object XFeeds {
     private var generation = 0
     fun home(following: Boolean): ReadingFeedVm = feeds.getOrPut(following) {
         val owner = generation
-        ReadingFeedVm(null, active = { owner == generation }) { cursor -> XBridge.home(following, cursor) }
+        // The list keeps what it has when it's refreshed, so this only ever grows.
+        val seen = mutableSetOf<String>()
+        ReadingFeedVm(null, active = { owner == generation }) { cursor -> XBridge.home(following, cursor, seen) }
     }
     fun clear() { generation++; feeds.clear(); waiting = null; ready = null }
 
@@ -29,6 +31,7 @@ object XFeeds {
     private const val PATIENCE = 2_500L
     private var waiting: kotlinx.coroutines.Job? = null
     private var ready: Page<FeedItem>? = null
+    private var seenInAll = mutableSetOf<String>()
 
     /** Goes up when Twitter's posts come in after All went on without them. */
     var late by mutableIntStateOf(0)
@@ -38,7 +41,7 @@ object XFeeds {
 
     /** Who you follow on Twitter, newest first, or nothing yet if its website is still starting. */
     suspend fun forAll(cursor: String?): Page<FeedItem> = withContext(Dispatchers.Main) {
-        if (cursor != null) return@withContext withTimeoutOrNull(12_000) { XBridge.home(true, cursor) } ?: Page(emptyList(), null)
+        if (cursor != null) return@withContext withTimeoutOrNull(20_000) { XBridge.home(true, cursor, seenInAll) } ?: Page(emptyList(), null)
         taken = late
         ready?.let { ready = null; return@withContext it }
         val owner = generation
@@ -46,7 +49,7 @@ object XFeeds {
             // Let the app draw itself first: starting the website holds everything up for a moment.
             delay(400)
             if (!XView.signedIn) return@launch
-            val page = try { XBridge.home(true, null) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val page = try { seenInAll = mutableSetOf(); XBridge.home(true, null, seenInAll) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             if (owner == generation) ready = page
         }.also { waiting = it }
         if (withTimeoutOrNull(PATIENCE) { job.join() } == null) {
