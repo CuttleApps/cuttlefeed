@@ -1,89 +1,100 @@
-<p align="center"><a href="https://shoalapps.github.io/"><img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/butterflyfish.svg" alt="CuttleFeed - one of the Cuttle Apps, with the rest of the family" width="100%"></a></p>
+<a href="https://shoalapps.github.io/"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/butterflyfish-dark.svg">
+  <img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/butterflyfish.svg" alt="CuttleFeed" width="100%">
+</picture></a>
 
-*Formerly Blobfish.*
+CuttleFeed is an Android app for Bluesky, RSS feeds, podcasts and Lemmy, with a tab for X. It's one of the
+[Cuttle Apps](https://shoalapps.github.io), and it used to be called Butterflyfish, and Blobfish before that.
 
-A Material You client for Bluesky, RSS and Lemmy, with an X tab, part of [Cuttle Apps](https://shoalapps.github.io): open-source Android apps
-that take on your wallpaper's colours.
+<p>
+  <img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/shots/butterflyfish-feeds.webp" alt="Bluesky feeds to pin" width="32%">
+  <img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/shots/butterflyfish-article.webp" alt="An article from an RSS feed" width="32%">
+  <img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/shots/butterflyfish-rss.webp" alt="A list of articles in the dark theme" width="32%">
+</p>
 
-- Jetpack Compose and Material 3 Expressive: wallpaper colours, a navigation rail on big screens,
-  segmented settings and Expressive motion
-- Talks to Bluesky directly over the AT Protocol; browse Discover, profiles and threads signed out
-- Unfinished posts stay as drafts, with their pictures, for each account and reply
-- Sign in with an app password for your timeline, notifications, likes, reposts, follows and posting
-- Post pictures and videos, with alt text. Large videos are made smaller on the phone first
-- Share links, pictures and videos into it from other apps. Links get a preview card
-- Write a thread and post all of it at once
-- Save posts, quote them, pin one of your own to your profile, choose who can reply, and see who liked, reposted or quoted a post
-- Make lists of people and read just their posts
-- Find, preview, pin and reorder feeds; search with suggestions, trending topics and filters
-- Block, mute and report accounts, mute threads, and see followers you know
-- Unread badge, grouped notifications, a bell for new posts by people you choose, and optional phone notifications, direct messages included, checked on Bluesky and Lemmy directly
-- Bluesky direct messages: send posts to friends, chats, requests, reactions, muting and leaving
-- RSS, Atom and JSON feeds: add any website, read articles in a clean reader, whole even when the feed only gives the opening lines, star and search them, get phone notifications from the feeds you choose, and import or export your list (OPML)
-- Podcasts, found by name or from those feeds, streamed or downloaded (new episodes by themselves over Wi-Fi, if you like), with the screen off or the app closed too, at the speed you like with a sleep timer and a list of what to play next, carrying on where you stopped
-- Lemmy: browse communities on any server without an account, or sign in to post in the language you choose, edit, vote, save, subscribe, reply, report and block, with as many accounts as you like. Replies to you show in Notifications, and Search finds communities
-- One Home for all of it, newest first, or one source at a time
-- Videos in the highest quality your screen can show, from the first second (less with Android's Data Saver on)
-- Videos to swipe through full screen, the next ones loaded ahead, from Bluesky's video feed or the people you follow
-- A full-screen video player: double-tap to skip, hold for double speed, captions, speed and quality, a small window (picture-in-picture), and the screen stays on while it plays
-- Pitch black theme and a post text size
-- mu-style formatting: fenced code blocks with syntax highlighting and `inline code`, alongside Bluesky's links, mentions and hashtags
-- Updates itself from GitHub releases (Android asks first)
+## Install
 
-- **Hidden follows** save Bluesky profiles on this device and read their public posts without signing in to the feed request or creating a follow. Find them under Home → Hidden follows. Public reads still contact the feed provider.
-- **Show only NSFW posts** in Moderation filters Bluesky feeds and post search by content labels while retaining existing moderation rules.
+Download `CuttleFeed.apk` from the [latest release](../../releases/latest) and open it on your phone. You need Android 8 or newer.
 
-## Getting the APK
+You can also get it through [Obtainium](https://obtainium.imranr.dev):
 
-Every push to `main` builds a signed release. Install `CuttleFeed.apk` from the newest
-[release](https://github.com/ShoalApps/butterflyfish/releases/latest).
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.shoalapps.blobfish%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FShoalApps%2Fbutterflyfish%22%2C%22author%22%3A%22Cuttle%20Apps%22%2C%22name%22%3A%22CuttleFeed%22%2C%22additionalSettings%22%3A%22%7B%5C%22verifyLatestTag%5C%22%3Atrue%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22build%20%5C%5C%5C%5Cd%2B%24%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ECuttleFeed%5C%5C%5C%5C.apk%24%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Afalse%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22build-%28%5C%5C%5C%5Cd%2B%29%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%220.1.%241%5C%22%7D%22%7D"><img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/obtainium.png" alt="Get CuttleFeed on Obtainium" height="48"></a>
+
+The app checks for a new version once a day. [Cuttle Apps](https://github.com/ShoalApps/shoal) can install updates for you.
+
+## What it does
+
+Home can show everything together, newest first, or one source at a time.
+
+### Bluesky
+
+- Sign in on Bluesky's own page, or look at Discover, profiles and threads without an account
+- Post threads, pictures with alt text, videos and link previews, and share into the app from others
+- Drafts are kept for each account and reply
+- Direct messages, lists, saved posts, pinned feeds, search filters, and blocking and muting
+- Hidden follows let you read someone's public posts without following them. The list stays on your phone
+
+### RSS and podcasts
+
+- Add a website and the app looks for its RSS, Atom or JSON feed. Lists can be imported and exported as OPML
+- It can fetch the whole article when a feed only gives the start, and search saved articles offline
+- Podcasts play with the screen off, with a queue, speeds, a sleep timer and downloads
+
+### Lemmy
+
+- Browse any server without an account, or sign in to post, vote, save, reply and report
+- Replies to you show in Notifications
+
+### Everything else
+
+- Videos play at the sharpest size your screen can show, and the next one loads ahead
+- Several accounts, a pitch black theme, a post text size, and code blocks with syntax highlighting
+- A moderation setting to show only posts labelled NSFW, which keeps your other moderation rules
+
+X has no public API for this, so the app reads what X's website sends it. It can break when X changes something.
 
 ## Privacy
 
-No servers, analytics or ads. The app talks to Bluesky (and your own PDS when signed in), X (x.com) if you use the X tab, the websites whose feeds you add, websites you link to while writing a post (for the preview), Apple's podcast directory if you search for a podcast or paste a link from there, the Lemmy server you choose, and, once a day,
-asks GitHub whether there's a newer version. Your sessions, feeds and articles are stored only on your phone. Direct messages go between the app and Bluesky, through your own server, and aren't kept on the phone. Pictures in posts and articles come straight from wherever they're hosted.
+The app has no servers of its own. It connects to Bluesky and your data server, X if you use that tab, the sites
+whose feeds you add, websites you link to while writing a post, the Lemmy server you choose, and Apple's podcast directory if you search for a podcast. It also asks GitHub for updates once a day.
+Your sign-ins, feeds and articles stay on your phone.
 
-## Licence
+## Keeping up with Bluesky and X
 
-Free software under the **GNU General Public License v3.0 or later**. See [LICENSE](LICENSE).
+A workflow checks Bluesky's published schemas every six hours, tests the app against changes and takes them if they pass. New screens
+still have to be built by hand. Posts with something the app doesn't know stay readable and get an "Open on Bluesky" link. What's covered is in the
+[feature tracker](compat/FEATURES.md) and the [schema report](compat/bluesky/REPORT.md). A daily check looks for changes to X and
+lists them in one issue.
 
-CuttleFeed was called Butterflyfish until December 2026, and Blobfish before that. The Android package name keeps the old one so that updates still install.
+## Releases
+
+Every push to `main` builds a signed release. Put changes people would notice in `app/src/main/assets/whats-new.json`.
+`ci/release_notes.py` copies them to GitHub, or lists the commits if the file hasn't changed.
+
+## Languages
+
+The app follows Android's language, or you can pick one in Settings. Most translations were done by machine and some
+are incomplete, so missing phrases show in British English. Corrections are welcome: see [tools/README.md](tools/README.md).
+
+## AI disclosure
+
+This app was mostly made by AI. Claude, from Anthropic, wrote most of the code, the tests, the release notes and
+this README, and drew the icon. By 28 December 2026 it was credited on 34 of the 34 changes in this repository, not
+counting automatic updates. Many of the translations are by machine too.
+
+[calamityCocoa](https://github.com/calamityCocoa) decides what the app should do. Each release is tested
+automatically on an emulator first, but nobody has read every line of the code, and some features haven't been
+tried on a real phone. If something looks wrong, please [open an issue](../../issues).
+The app has no AI features and doesn't send anything to an AI company.
+
+## Privacy, licence and support
+
+There are no ads and no tracking. Error reports are off unless you agree to send them. The
+[privacy policy](https://shoalapps.github.io/privacy.html) lists everything the app connects to.
+
+CuttleFeed is free software under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
+The Android package keeps its first name so that updates still install.
 
 CuttleFeed is not affiliated with, endorsed by or sponsored by Bluesky Social PBC.
 
-## Privacy and legal
-
-No ads, no tracking, nothing sent to us unless you agree to anonymous error reports. See the [privacy policy](https://shoalapps.github.io/privacy.html) and [legal notices](https://shoalapps.github.io/legal.html).
-
-## Support
-
-Cuttle Apps are free, open source and have no ads. If you'd like to help keep them going, you can [support them on Liberapay](https://liberapay.com/ShoalApps).
-
-## Release notes
-
-Update `app/src/main/assets/whats-new.json` with each release. Notes ship with the APK, appear once per installed version and can be reopened from Settings. `ci/release_notes.py` puts them under "What's new" in the GitHub release, which the Shoal website reads; when they haven't changed, the release lists its commits instead. Keep them specific to changes in that release.
-
-## App language
-
-The apps follow Android's system language by default, with an App language picker in Settings and right-to-left layout support. Translations are bundled and work offline. Coverage varies: many phrases are automatically translated, community catalogues may be partial, and missing strings fall back to British English. See `tools/README.md` and `app/src/main/assets/i18n/coverage.json` for maintenance and actual coverage.
-
-## Staying up to date
-
-The [feature parity tracker](compat/FEATURES.md) records current coverage and the work ahead for Bluesky and X.
-
-Settings → **Staying up to date** shows the bundled Bluesky schema date and source commit,
-partial feature coverage, features still to add, and local counts of unrecognised type names.
-Unknown Bluesky embeds, feed reasons and facets keep the readable post and offer **Open on
-Bluesky**. Counts stay on the device, contain no post content, and are capped at 100 names per service.
-
-The six-hour Bluesky follower snapshots public `bluesky-social/atproto` lexicons, records its
-commit and `bluesky-social/social-app`'s commit, reports differences, and accepts updates only
-after the release build and JVM tests pass. A bot push explicitly dispatches the release workflow.
-New data can flow automatically; new screens and rendering still need building. New features
-are informational; removal of declared supported data fails validation. See
-[`compat/bluesky/REPORT.md`](compat/bluesky/REPORT.md) and the single **Bluesky changed: features to add** issue.
-
-X has no public client source: reading follows responses delivered to X's website. A daily
-watcher can record verified public API tracker commits and update one **X changes to check**
-issue; it never copies their code or automatically edits the app. X home feeds stay in session memory only; viewer name, handle
-and picture are cached privately and cleared on explicit X sign-out.
+If you'd like to give something, there's a [Liberapay page](https://liberapay.com/ShoalApps). It doesn't unlock anything.

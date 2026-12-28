@@ -1,6 +1,6 @@
 {
   "name": "CuttleFeed",
-  "description": "Bluesky and Twitter in a Material You Android app.",
+  "description": "Bluesky, RSS, podcasts and Lemmy in one Android app, plus a tab for X.",
   "icon": "app/src/main/res/drawable/ic_launcher_foreground.xml",
   "colours": "app/src/main/res/values/icon_colors.xml"
 }
