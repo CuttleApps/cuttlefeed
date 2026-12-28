@@ -816,8 +816,11 @@ def lemmy_care():
     shot("lemmy-comment-menu")
     tap("Edit", exact=True)
     see("Edit your comment")
+    # On a slow emulator the field may not have the cursor yet, and going to the end would be lost.
+    tap("Something I said")
     time.sleep(1)
     adb("input keyevent KEYCODE_MOVE_END")
+    time.sleep(1)
     adb("input text %stwice")
     tap("Save")
     asked("the changed comment", lambda m, p, b: m == "PUT" and p == "/api/v3/comment" and b == {"comment_id": 75, "content": "Something I said twice"})
