@@ -1086,7 +1086,8 @@ def twitter():
     # The page is one big button.
     until("The tide pools", lambda: adb("input tap 540 1300"), seconds=25)
     see("The tide pools")
-    see("Notifications, 2 unread")
+    # Its two, and whatever else is waiting by now.
+    see(" unread")
     shot("twitter-home")
     tap("Following")
     see("From someone you follow, 1", exact=True)

@@ -112,7 +112,7 @@ fun AccountSwitcher(nav: Nav, onDismiss: () -> Unit, onSignInBluesky: () -> Unit
                     val key = AccountList.key(a)
                     val inUse = session?.let { AccountList.key(it) == key } == true
                     AccountRow(
-                        { Avatar(if (inUse) Graph.myAvatar else null, 40.dp) }, "@${a.handle}", null, inUse,
+                        { Avatar(if (inUse) Graph.myAvatar else null, 32.dp) }, "@${a.handle}", null, inUse,
                         "Sign out", onRemove = { Graph.signOut(key) },
                     ) { if (!inUse) Graph.switchAccount(key); show(HomeSource.BLUESKY) }
                 }
@@ -129,10 +129,10 @@ fun AccountSwitcher(nav: Nav, onDismiss: () -> Unit, onSignInBluesky: () -> Unit
                 onDismiss()
                 nav.twitterSignIn()
             }, empty = !XAccounts.any) {
-                if (unnamed) AccountRow({ Avatar(me?.avatar, 40.dp) }, me?.name ?: "Signed in", me?.let { "@${it.handle}" }, true, "Sign out", onRemove = { leaveTwitter(null) }) { useTwitter() }
+                if (unnamed) AccountRow({ Avatar(me?.avatar, 32.dp) }, me?.name ?: "Signed in", me?.let { "@${it.handle}" }, true, "Sign out", onRemove = { leaveTwitter(null) }) { useTwitter() }
                 twitter.forEach { a ->
                     val inUse = me != null && XAccountList.same(me.handle, a.handle)
-                    AccountRow({ Avatar(a.avatar, 40.dp) }, a.name ?: "@${a.handle}", "@${a.handle}", inUse, "Sign out", onRemove = { leaveTwitter(a.handle) }) {
+                    AccountRow({ Avatar(a.avatar, 32.dp) }, a.name ?: "@${a.handle}", "@${a.handle}", inUse, "Sign out", onRemove = { leaveTwitter(a.handle) }) {
                         if (!inUse) XAccounts.switchTo(a.handle)
                         useTwitter()
                     }
