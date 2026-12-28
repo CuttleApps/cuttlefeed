@@ -8,6 +8,6 @@ package io.github.shoalapps.blobfish
 object Addresses {
     const val OWNER = BuildConfig.GITHUB_OWNER
     const val REPO = "https://github.com/$OWNER/butterflyfish"
-    const val INSTALLER_APK = "https://github.com/$OWNER/shoal/releases/latest/download/Shoal.apk"
+    const val INSTALLER_APK = "https://github.com/$OWNER/shoal/releases/latest/download/CuttleApps.apk"
     val site = "https://${OWNER.lowercase()}.github.io"
 }
