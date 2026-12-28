@@ -1,5 +1,13 @@
 [
   {
+    "title": "More pictures in a post",
+    "body": "Put up to 10 pictures in one Bluesky post instead of 4."
+  },
+  {
+    "title": "See what was edited",
+    "body": "Bluesky posts that were changed now say Edited. Open one and tap Edited to read what it said before."
+  },
+  {
     "title": "Say which language you post in",
     "body": "Writing on Lemmy? Tap Language under your post to mark it, so it reaches people who read that language. Some communities only take certain ones, and you're shown just those."
   },

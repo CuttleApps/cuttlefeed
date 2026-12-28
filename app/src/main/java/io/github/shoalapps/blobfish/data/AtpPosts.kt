@@ -37,3 +37,7 @@ internal suspend fun Atp.quotesOf(uri: String, cursor: String?): Page<Post> {
     val o = call("GET", "app.bsky.feed.getQuotes", mapOf("uri" to uri, "limit" to "30", "cursor" to cursor))
     return Page((o["posts"] as? JsonArray).orEmpty().mapNotNull { it.obj?.let { p -> parsePost(p) } }, o.str("cursor"))
 }
+
+/** Every wording a post has had, newest first, the one it has now included. */
+internal suspend fun Atp.versionsOf(uri: String): List<Post> =
+    (call("GET", "app.bsky.feed.getPostVersions", mapOf("uri" to uri))["versions"] as? JsonArray).orEmpty().mapNotNull { it.obj?.let { p -> parsePost(p) } }

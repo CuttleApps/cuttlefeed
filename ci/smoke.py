@@ -410,7 +410,7 @@ def share():
     address = f"content://media/external/images/media/{number}"
     print(adb(f"su shell am start -W -n {PKG}/.MainActivity -a android.intent.action.SEND -d {address} -t image/png --grant-read-uri-permission --eu android.intent.extra.STREAM {address}"))
     see("+ALT")
-    see("1/4")
+    see("1/10")
     shot("shared-picture")
     tap("Post", exact=True)
     asked("the post with the picture", lambda m, p, b: p.endswith("Record") and b.get("collection") == "app.bsky.feed.post" and len(b["record"].get("embed", {}).get("images", [])) == 1)
@@ -1015,6 +1015,18 @@ def up_next():
     tap("Close", exact=True)
 
 
+def edited():
+    """A post that was changed says so, and shows what it said before."""
+    adb(f"am force-stop {PKG}")
+    launch()
+    see("Edited", exact=True)
+    tap("Hello from the pretend server")
+    tap("Edited ", exact=False)
+    see("Edits", exact=True)
+    see("spelled wrong")
+    shot("edits")
+
+
 def new_episodes():
     """A podcast's new episode is on the phone without anyone tapping Download."""
     adb(f"am force-stop {PKG}")
@@ -1067,6 +1079,7 @@ def main():
                                ("Downloading outside the app", download_outside, False),
                                ("Up next", up_next, False),
                                ("New episodes by themselves", new_episodes, False),
+                               ("What a post said before", edited, False),
                                ("Pinning a post", pin, False),
                                ("Lists of people", lists, False),
                                ("A real podcast", real_podcast, False)):

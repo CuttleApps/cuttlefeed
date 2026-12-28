@@ -298,7 +298,7 @@ fun PostCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(post.author.name, localise = false, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(2f, fill = false))
                     VerifiedBadge(post.author, 15.dp)
-                    HandleAndTime(post.author, post.createdAt, MaterialTheme.typography.bodyMedium)
+                    HandleAndTime(post.author, post.createdAt, MaterialTheme.typography.bodyMedium, post.editedAt != null)
                 }
                 replyTo?.let {
                     // Bluesky's reply line: a small arrow and the name, under the author's name.
@@ -422,6 +422,10 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 12.dp),
         )
+        post.editedAt?.let { at ->
+            Text("Edited ${fullDate(at)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button) { nav.engagement("versions", post.uri) }.heightIn(min = 48.dp).wrapContentHeight())
+        }
         HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
         // Counts, like "12 reposts  3 quotes  45 likes".
         val counts = listOf(post.repostCount to "repost", post.quoteCount to "quote", post.likeCount to "like").filter { it.first > 0 }
@@ -445,6 +449,29 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
         }
         Actions(post, nav)
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+}
+
+/** What a post said at one time. Its likes and replies belong to the post, so there's nothing to do with it here. */
+@Composable
+internal fun PostVersion(post: Post, nav: Nav) {
+    val prefs by Graph.store.moderation.collectAsState()
+    val signedIn = Graph.store.session.collectAsState().value != null
+    val decision = remember(post, prefs, signedIn) { Moderation.decide(post, prefs, signedIn) }
+    var revealed by remember(post.cid) { mutableStateOf(false) }
+    if (decision is Moderation.Decision.Hide) return
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text((post.editedAt ?: post.createdAt)?.let { fullDate(it) }.orEmpty(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+        if (decision is Moderation.Decision.Warn && !revealed) ContentCover(decision.reason) { revealed = true }
+        else {
+            if (post.text.isNotBlank()) RichTextView(post.text, post.facets, nav, scale = postTextScale())
+            if (decision is Moderation.Decision.BlurMedia && !revealed && post.hasMedia) ContentCover(decision.reason, Modifier.padding(top = 12.dp), media = true) { revealed = true }
+            else {
+                PostMedia(post, Modifier.padding(top = 12.dp))
+                post.card?.let { LinkCardView(it, Modifier.padding(top = 12.dp)) }
+            }
+        }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
 }
@@ -841,10 +868,14 @@ fun Message(text: String, action: String? = null, onAction: () -> Unit = {}) {
 
 /** After a name: the handle, which gives way first when there's no room, then how long ago, which never does. */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.HandleAndTime(author: Author, at: java.time.Instant?, style: androidx.compose.ui.text.TextStyle) {
+private fun androidx.compose.foundation.layout.RowScope.HandleAndTime(author: Author, at: java.time.Instant?, style: androidx.compose.ui.text.TextStyle, edited: Boolean = false) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     if (author.named) Text(" @${author.handle}", localise = false, style = style, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
     Text(" · ${shortAgo(at)}", localise = false, style = style, color = quiet, maxLines = 1)
+    if (edited) {
+        Text(" · ", localise = false, style = style, color = quiet)
+        Text("Edited", style = style, color = quiet, maxLines = 1)
+    }
 }
 
 /** Keep the usable parts visible and provide an escape hatch for unsupported Bluesky data. */

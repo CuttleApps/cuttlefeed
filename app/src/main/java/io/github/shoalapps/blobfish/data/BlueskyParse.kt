@@ -112,6 +112,7 @@ class BlueskyParse(
             text = record.str("text") ?: return null,
             facets = parseFacets(record["facets"]),
             createdAt = record.str("createdAt")?.let { runCatching { Instant.parse(it) }.getOrNull() },
+            editedAt = o.str("editedAt")?.let { runCatching { Instant.parse(it) }.getOrNull() },
             replyCount = o.int("replyCount"),
             repostCount = o.int("repostCount"),
             likeCount = o.int("likeCount"),

@@ -64,6 +64,17 @@ class PostOptionsTest {
         assertEquals("A fish", both["media"].obj!!.getValue("images").jsonArray.single().obj.str("alt"))
     }
 
+    @Test fun `more than four pictures go as a gallery`() {
+        fun pictures(n: Int) = List(n) { Atp.Attachment(buildJsonObject { put("ref", "blob") }, "Fish $it", 4, 3) }
+        assertEquals("app.bsky.embed.images", PostRecords.embed(pictures(4), null).str("\$type"))
+        val gallery = PostRecords.embed(pictures(5), null)!!
+        assertEquals("app.bsky.embed.gallery", gallery.str("\$type"))
+        val items = gallery.getValue("items").jsonArray.map { it.obj!! }
+        assertEquals(5, items.size)
+        assertEquals(setOf("app.bsky.embed.gallery#image"), items.map { it.str("\$type") }.toSet())
+        assertEquals("Fish 4", items.last().str("alt"))
+    }
+
     @Test fun postLanguagesFollowTheAppUntilChosen() {
         assertEquals(listOf("en"), PostLanguages.forPost(emptyList(), "en-GB"))
         assertEquals(listOf("he"), PostLanguages.forPost(emptyList(), "iw-IL"))

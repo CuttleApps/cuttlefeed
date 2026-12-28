@@ -82,6 +82,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -1498,7 +1499,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             // Finish copying and saving even if Android recreates the activity during the picker result.
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 runCatching {
-                    for (uri in uris.take(4 - draft.value.pictures.size)) {
+                    for (uri in uris.take(io.github.shoalapps.blobfish.data.PostRecords.PICTURES - draft.value.pictures.size)) {
                         val picture = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             Graph.drafts.copyPicture(owner ?: "bluesky|signed-out", draft.value.replyTo, draft.value.id) {
                                 context.contentResolver.openInputStream(uri) ?: error("Couldn't open this picture")
@@ -1530,7 +1531,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             }
         }
     }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(4)) { uris -> addPictures(uris) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(io.github.shoalapps.blobfish.data.PostRecords.PICTURES)) { uris -> addPictures(uris) }
     val pickVideo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) addVideo(uri) }
     LaunchedEffect(shared) {
         if (shared == null) return@LaunchedEffect
@@ -1633,7 +1634,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             videoStep?.let { VideoProgress(it) }
             video?.let { v -> ComposerVideo(v, enabled = !busy, onDescribe = { altFor = -1 }) { draft.value = draft.value.copy(video = null); save() } }
             if (pictures.isNotEmpty()) {
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pictures.forEachIndexed { i, (uri, alt) ->
                         Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))) {
                             AsyncImage(android.net.Uri.parse(uri), alt, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -1660,13 +1661,13 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                 Text("Add another post", modifier = Modifier.padding(start = 8.dp))
             }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(enabled = !busy && draft.error == null && pictures.size < 4 && video == null, onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                IconButton(enabled = !busy && draft.error == null && pictures.size < io.github.shoalapps.blobfish.data.PostRecords.PICTURES && video == null, onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                     Icon(Icons.Rounded.Image, "Add pictures", tint = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(enabled = !busy && draft.error == null && pictures.isEmpty() && video == null, onClick = { pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly)) }) {
                     Icon(Icons.Rounded.Videocam, "Add a video", tint = MaterialTheme.colorScheme.primary)
                 }
-                if (pictures.isNotEmpty()) Text("${pictures.size}/4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (pictures.isNotEmpty()) Text("${pictures.size}/${io.github.shoalapps.blobfish.data.PostRecords.PICTURES}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // Only the start of a conversation can say who may join it.
                 if (replyTo == null) IconButton(enabled = !busy && draft.error == null, onClick = { choosingGate = true }) {
                     Icon(if (gate.open) Icons.Rounded.Public else Icons.Rounded.Lock, "Who can reply", tint = MaterialTheme.colorScheme.primary)

@@ -10,10 +10,10 @@ that take on your wallpaper's colours.
 - Talks to Bluesky directly over the AT Protocol; browse Discover, profiles and threads signed out
 - Unfinished posts stay as drafts, with their pictures, for each account and reply
 - Sign in with an app password for your timeline, notifications, likes, reposts, follows and posting
-- Post pictures and videos, with alt text. Large videos are made smaller on the phone first
+- Post up to 10 pictures or a video, with alt text. Large videos are made smaller on the phone first
 - Share links, pictures and videos into it from other apps. Links get a preview card
 - Write a thread and post all of it at once
-- Save posts, quote them, pin one of your own to your profile, choose who can reply, and see who liked, reposted or quoted a post
+- Save posts, quote them, pin one of your own to your profile, choose who can reply, and see who liked, reposted or quoted a post, and what an edited one said before
 - Make lists of people and read just their posts
 - Find, preview, pin and reorder feeds; search with suggestions, trending topics and filters
 - Block, mute and report accounts, mute threads, and see followers you know
