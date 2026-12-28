@@ -18,9 +18,9 @@ Download `CuttleFeed.apk` from the [latest release](../../releases/latest) and o
 
 You can also get it through [Obtainium](https://obtainium.imranr.dev):
 
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.shoalapps.blobfish%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FShoalApps%2Fbutterflyfish%22%2C%22author%22%3A%22Cuttle%20Apps%22%2C%22name%22%3A%22CuttleFeed%22%2C%22additionalSettings%22%3A%22%7B%5C%22verifyLatestTag%5C%22%3Atrue%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22build%20%5C%5C%5C%5Cd%2B%24%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ECuttleFeed%5C%5C%5C%5C.apk%24%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Afalse%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22build-%28%5C%5C%5C%5Cd%2B%29%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%220.1.%241%5C%22%7D%22%7D"><img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/obtainium.png" alt="Get CuttleFeed on Obtainium" height="48"></a>
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.shoalapps.blobfish%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FShoalApps%2Fcuttlefeed%22%2C%22author%22%3A%22Cuttle%20Apps%22%2C%22name%22%3A%22CuttleFeed%22%2C%22additionalSettings%22%3A%22%7B%5C%22verifyLatestTag%5C%22%3Atrue%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22build%20%5C%5C%5C%5Cd%2B%24%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ECuttleFeed%5C%5C%5C%5C.apk%24%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Afalse%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22build-%28%5C%5C%5C%5Cd%2B%29%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%220.1.%241%5C%22%7D%22%7D"><img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/obtainium.png" alt="Get CuttleFeed on Obtainium" height="48"></a>
 
-The app checks for a new version once a day. [Cuttle Apps](https://github.com/ShoalApps/shoal) can install updates for you.
+The app checks for a new version once a day. [Cuttle Apps](https://github.com/ShoalApps/cuttleapps) can install updates for you.
 
 ## What it does
 
