@@ -11,7 +11,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +28,16 @@ import androidx.compose.ui.viewinterop.AndroidView
  */
 object XView {
     private var view: WebView? = null
+
+    /** Set once something from Twitter is asked for, so nobody pays for loading its website before then. */
+    var wanted by mutableStateOf(false)
+
+    /** Counts the times the view was thrown away, for what shows it to fetch the new one. */
+    var remade by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    /** The hidden website is on screen, so leaving the sign-in page mustn't pause it. */
+    internal var hidden = false
     @Volatile private var visibleSignIn = false
 
     /** Only media hosts, only while hidden; HTML, scripts and JSON are unaffected. */
@@ -107,6 +116,7 @@ object XView {
     fun rebrand() {
         view?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
         view = null
+        remade++
     }
 
     /**
@@ -148,7 +158,7 @@ object XView {
 }
 
 @Composable
-fun XScreen() {
+fun XScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val web = remember { XView.showSignIn(true); XView.get(context) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -160,7 +170,7 @@ fun XScreen() {
         onDispose {
             web.removeCallbacks(tick)
             web.evaluateJavascript("document.querySelectorAll('video,audio').forEach(v=>v.pause())", null)
-            web.onPause()
+            if (!XView.hidden) web.onPause()
         }
     }
     // The page sits in a holder of this screen's own. During a tab change the next X screen can
@@ -174,7 +184,7 @@ fun XScreen() {
             }
         },
         onRelease = { holder -> if (web.parent === holder) holder.removeView(web) },
-        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        modifier = modifier.fillMaxSize(),
     )
 }
 
@@ -183,7 +193,7 @@ fun XScreen() {
 fun XHidden(modifier: Modifier) {
     val context = LocalContext.current
     val web = remember { XView.showSignIn(false); XView.get(context) }
-    DisposableEffect(Unit) { web.onResume(); onDispose { } }
+    DisposableEffect(Unit) { XView.hidden = true; web.onResume(); onDispose { XView.hidden = false } }
     AndroidView(
         factory = { ctx ->
             // Swallows any touch that reaches it, so the hidden website is never pressed by accident.

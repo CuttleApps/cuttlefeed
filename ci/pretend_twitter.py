@@ -4,13 +4,13 @@ real website does (GraphQL answers the app listens in on) and has the buttons th
 """
 import json
 import time
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, urlparse
 
 HOSTS = ("x.com", "pbs.twimg.com")
 VIEWER = ("1", "cuttle_tess", "Tess Tester")
 SAM = ("2", "sam_sepia", "Sam Sepia")
 KIM = ("3", "kimkelp", "Kim Kelp")
-posted = []
+notices_seen = []
 
 
 def user(who):
@@ -70,6 +70,7 @@ def graphql(name, page):
     if name == "UserTweets":
         return timeline([tweet(301, VIEWER, "My own post on Twitter", 200), tweet(302, VIEWER, "Another one of mine", 900)])
     if name == "NotificationsTimeline":
+        notices_seen.append(True)
         return {"data": {"viewer_v2": {"user_results": {"result": {"notification_timeline": {"timeline": {"instructions": [{"type": "TimelineAddEntries", "entries": [
             notice(1, "heart_icon", "Sam Sepia and Kim Kelp liked your post", [SAM, KIM], mine),
             entry(tweet(501, KIM, "@cuttle_tess what a lovely photo", 20, in_reply_to_status_id_str="301", in_reply_to_screen_name="cuttle_tess")),
@@ -110,7 +111,7 @@ async function show() {
     document.getElementById('in').onclick = () => { document.cookie = 'auth_token=pretend; Domain=.x.com; Path=/; Secure; Max-Age=86400'; location.href = '/home' };
     return;
   }
-  ask('/i/api/1.1/account/settings.json');
+  ask('/i/api/1.1/account/settings.json'); ask('/i/api/2/badge_count/badge_count.json');
   if (p === '/home' || p === '/') return home('HomeTimeline');
   if (p === '/search') return list('SearchTimeline', 0);
   if (p === '/notifications') return list('NotificationsTimeline', 0);
@@ -136,8 +137,9 @@ def answer(handler, method, base_picture):
         return handler.answer(base_picture(1200, 630) if url.path.startswith("/media/") else base_picture(200, 200), kind="image/png")
     if url.path.endswith("/account/settings.json"):
         return handler.answer({"screen_name": VIEWER[1]})
+    if url.path.endswith("/badge_count.json"):
+        return handler.answer({"ntab_unread_count": 0 if notices_seen else 2})
     if url.path == "/posted":
-        posted.append(unquote(query.get("text", "")))
         return handler.answer({})
     if url.path.startswith("/pressed/"):
         return handler.answer({})

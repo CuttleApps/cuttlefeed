@@ -2,6 +2,9 @@ package io.github.shoalapps.blobfish.ui
 
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import io.github.shoalapps.blobfish.data.FeedItem
 import io.github.shoalapps.blobfish.data.Page
 import io.github.shoalapps.blobfish.data.Profile
@@ -46,30 +49,29 @@ object XBridge {
     const val CAPTURE_SCRIPT = """
         (function () {
           if (window.__blobfishCapture) return; window.__blobfishCapture = true;
+          // Which data an address brings, or null. A few come from older kinds of request.
+          const kindOf = (url) => {
+            const m = url.match(/\/graphql\/[^/]+\/(\w+)/);
+            if (m) return m[1];
+            if (/\/1\.1\/account\/settings\.json/.test(url)) return 'AccountSettings';
+            if (/\/2\/notifications\/all\.json/.test(url)) return 'NotificationsAll';
+            if (/\/badge_count\.json/.test(url)) return 'BadgeCount';
+            return null;
+          };
+          const pass = (url, status, text) => { const kind = kindOf(url); if (kind && window.BlobfishX && status === 200) window.BlobfishX.onData(kind, text); };
           const open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
           XMLHttpRequest.prototype.open = function (m, u) { this.__blobfishUrl = String(u); return open.apply(this, arguments); };
           XMLHttpRequest.prototype.send = function () {
-            this.addEventListener('load', () => {
-              const m = this.__blobfishUrl.match(/\/graphql\/[^/]+\/(\w+)/);
-              if (m && window.BlobfishX && this.status === 200) window.BlobfishX.onData(m[1], this.responseText);
-              // Your account settings (which name you) come from an older kind of request.
-              if (/\/1\.1\/account\/settings\.json/.test(this.__blobfishUrl) && window.BlobfishX && this.status === 200) window.BlobfishX.onData('AccountSettings', this.responseText);
-            });
+            this.addEventListener('load', () => { if (kindOf(this.__blobfishUrl)) pass(this.__blobfishUrl, this.status, this.responseText); });
             return send.apply(this, arguments);
           };
           // The website loads some data with fetch rather than XMLHttpRequest; those are passed on too.
-          const pass = (url, status, text) => {
-            if (!window.BlobfishX || status !== 200) return;
-            const m = url.match(/\/graphql\/[^/]+\/(\w+)/);
-            if (m) window.BlobfishX.onData(m[1], text);
-            else if (/\/1\.1\/account\/settings\.json/.test(url)) window.BlobfishX.onData('AccountSettings', text);
-          };
           if (window.fetch) {
             const fetchOriginal = window.fetch;
             window.fetch = function (input) {
               const url = String((input && input.url) || input);
               return fetchOriginal.apply(this, arguments).then((r) => {
-                if (/\/graphql\/|\/1\.1\/account\/settings\.json/.test(url)) r.clone().text().then((t) => pass(url, r.status, t), () => {});
+                if (kindOf(url)) r.clone().text().then((t) => pass(url, r.status, t), () => {});
                 return r;
               });
             };
@@ -89,6 +91,7 @@ object XBridge {
             if (op == "UserByScreenName" && XView.signedIn) TwitterParse.profile(obj)?.author?.takeIf {
                 it.handle.equals(me ?: XIdentity.author?.handle, ignoreCase = true)
             }?.let(XIdentity::remember)
+            if (op == "BadgeCount") TwitterParse.unread(obj)?.let { unread = it }
             synchronized(XBridge) {
                 latest[op] = obj
                 latestAt[op] = System.currentTimeMillis()
@@ -97,7 +100,14 @@ object XBridge {
         }
     }
 
-    private suspend fun view(): WebView = withContext(Dispatchers.Main) { XView.get(io.github.shoalapps.blobfish.Graph.app) }
+    /**
+     * How many notifications Twitter's website last said are waiting. It only says so while it's
+     * loaded, so this is 0 until something from Twitter has been opened.
+     */
+    var unread by mutableIntStateOf(0)
+        private set
+
+    private suspend fun view(): WebView = withContext(Dispatchers.Main) { XView.wanted = true; XView.get(io.github.shoalapps.blobfish.Graph.app) }
 
     /** Does [action] on the hidden website and waits for its next [op] response. */
     private suspend fun request(op: String, timeoutMs: Long = 25_000, cachedOk: Boolean = false, action: suspend (WebView) -> Unit): JsonObject =
@@ -184,9 +194,11 @@ object XBridge {
         val onHome = withContext(Dispatchers.Main) {
             view().url?.substringBefore('?')?.trimEnd('/') == "https://x.com/home"
         }
-        // Reusing JSON must not leave pagination scrolling a profile or the other home tab.
-        val root = (if (cursor == null && onHome && lastHomeOp == op) fresh(op, 30_000) else null) ?: request(op, cachedOk = true) { v ->
-            if (cursor != null) more(v)
+        // Whether the website still shows this list, rather than a post or profile opened since, or the other tab.
+        val showing = onHome && lastHomeOp == op
+        val root = (if (cursor == null && showing) fresh(op, 30_000) else null) ?: request(op, cachedOk = cursor == null || showing) { v ->
+            // Back on the list it starts from the top again; the pages you've seen are skipped as they come.
+            if (cursor != null && showing) more(v)
             else {
                 // The website opens on whichever tab you last used, so press the one wanted.
                 val label = if (following) "Following" else "For you"
@@ -223,6 +235,22 @@ object XBridge {
         val root = (if (cursor == null && onPage) ops.firstNotNullOfOrNull { fresh(it, 20_000) } else null)
             ?: if (cursor != null) request(ops, cachedOk = true) { v -> more(v) } else open(ops, path)
         return TwitterParse.timeline(root).let { if (it.items.isEmpty() && cursor != null) it.copy(cursor = null) else it }
+    }
+
+    /** Your notifications, newest first. Opening them marks them as read on Twitter too. */
+    suspend fun notifications(cursor: String?): Page<TwitterParse.Notice> {
+        val ops = listOf("NotificationsTimeline", "NotificationsAll")
+        val onPage = withContext(Dispatchers.Main) { view().url?.substringBefore('?')?.trimEnd('/') == "https://x.com/notifications" }
+        val root = when {
+            cursor != null && onPage -> request(ops, cachedOk = true) { v -> more(v) }
+            cursor != null -> return Page(emptyList(), null)
+            // Already there, it wouldn't be asked for again by moving to the same page.
+            onPage -> request(ops) { v -> v.reload() }
+            else -> open(ops, "/notifications")
+        }
+        val page = TwitterParse.notices(root) ?: throw AtpException(502, "${XBrand.name} changed how it lists notifications, so they can't be shown here for now.")
+        unread = 0
+        return if (page.items.isEmpty() && cursor != null) page.copy(cursor = null) else page
     }
 
     /** Follows or unfollows someone, with the button on their profile (and its confirmation). */
@@ -286,6 +314,7 @@ object XBridge {
     /** Clear session-only answers and feeds on explicit X sign-out. No WebView recreation. */
     fun clearAccount() {
         me = null
+        unread = 0
         lastHomeOp = null
         synchronized(this) { latest.clear(); latestAt.clear(); waiting.values.forEach { it.cancel() }; waiting.clear() }
         XFeeds.clear()

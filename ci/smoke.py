@@ -1067,27 +1067,69 @@ def new_episodes():
 
 
 def twitter():
-    """How Twitter looked while it was a page of its own."""
-    app_password()
-    adb("input keyevent KEYCODE_HOME")
+    """Signs in to a pretend x.com from the accounts menu and finds Twitter in each of the app's own tabs."""
+    adb(f"am force-stop {PKG}")
     launch("blobfish://you")
     tap("Switch account")
-    see("Accounts", exact=True)
-    shot("before-accounts")
-    adb("input keyevent KEYCODE_BACK")
-    launch("blobfish://x")
-    time.sleep(10)
-    shot("before-signin")
-    adb("input tap 540 1300")
-    see("The tide pools", seconds=90)
-    time.sleep(4)
-    shot("before-twitter-home")
-    tap("Search")
+    see("Accounts and sources")
+    shot("accounts")
+    tap("Sign in: Twitter")
+    see("Sign in to Twitter")
+    asked("Twitter's sign-in page", lambda m, p, b: p == "/home", seconds=60)
     time.sleep(3)
-    shot("before-twitter-search")
-    tap("You")
-    see("My own post on Twitter", seconds=60)
-    shot("before-twitter-you")
+    # The page is one big button.
+    until("The tide pools", lambda: adb("input tap 540 1300"), seconds=25)
+    see("The tide pools")
+    see("Notifications, 2 unread")
+    shot("twitter-home")
+    tap("Following")
+    see("From someone you follow, 1", exact=True)
+    see("From someone you follow, 9", exact=True, scroll=True, seconds=60)
+    tap("From someone you follow, 9")
+    see("A reply on Twitter")
+    shot("twitter-post")
+    tap("Like")
+    asked("a like on Twitter", lambda m, p, b: p.startswith("/pressed/like/"), seconds=40)
+    adb("input keyevent KEYCODE_BACK")
+    # Its website has left the list since, and has to find its way back.
+    see("From someone you follow, 17", exact=True, scroll=True, seconds=90)
+    launch("blobfish://notifications")
+    see("Sam Sepia and Kim Kelp liked your post", seconds=60)
+    see("Kim Kelp replied to you")
+    shot("twitter-notifications")
+    launch("blobfish://you")
+    see("All about Tess Tester", seconds=60)
+    see("My own post on Twitter")
+    shot("twitter-you")
+    tap("Search")
+    until("cuttlefish", lambda: write("Search your sources", "cuttlefish"))
+    adb("input keyevent KEYCODE_ENTER")
+    tap("Twitter")
+    see("Found this by searching", seconds=60)
+    shot("twitter-search")
+    adb(f"am force-stop {PKG}")
+    launch()
+    see("The tide pools", seconds=60)
+    tap("New post")
+    until("Hello", lambda: write("What's happening?", "Hello"))
+    tap("Post")
+    asked("a post on Twitter", lambda m, p, b: p == "/posted", seconds=60)
+    tap("All")
+    # Whatever is quicker shows first; Twitter joins once its website has started, at the top as it's the newest here.
+    see("From someone you follow", seconds=90)
+    shot("all-with-twitter")
+    launch("blobfish://you")
+    tap("Switch account")
+    see("@cuttle_tess")
+    shot("accounts-with-twitter")
+    tap("More options for Tess Tester")
+    tap("Sign out")
+    see("Sign in: Twitter")
+    adb("input keyevent KEYCODE_BACK")
+    launch()
+    tap("Home")
+    tap("Bluesky")
+    see("Hello from the pretend server", scroll=True)
 
 
 def main():
@@ -1106,7 +1148,7 @@ def main():
     failures = []
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
     only = sys.argv[2:]
-    for name, walk, afresh in (("Twitter", twitter, True), ("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
+    for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
                                ("Video", video, False), ("Clearing notifications", notifications_clear, False),
                                ("Swiping through videos", videos, False), ("Posting a video", post_video, False),
                                ("Sharing into the app", share, False),
@@ -1118,6 +1160,7 @@ def main():
                                ("Writing on Lemmy", lemmy_write, False),
                                ("Your own things on Lemmy", lemmy_care, False),
                                ("Two Lemmy accounts", lemmy_accounts, False),
+                               ("Twitter beside the rest", twitter, False),
                                ("Phone notifications", phone_notifications, False),
                                ("Downloading outside the app", download_outside, False),
                                ("Up next", up_next, False),

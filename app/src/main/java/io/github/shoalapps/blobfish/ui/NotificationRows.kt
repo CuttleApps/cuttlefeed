@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -34,8 +35,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.shoalapps.blobfish.AppLanguage
 import io.github.shoalapps.blobfish.Graph
+import io.github.shoalapps.blobfish.data.Author
 import io.github.shoalapps.blobfish.data.NotificationGroup
 import io.github.shoalapps.blobfish.data.NotificationRules
+import io.github.shoalapps.blobfish.data.TwitterParse
 import io.github.shoalapps.blobfish.data.shortAgo
 import io.github.shoalapps.common.ui.LocalisedIcon as Icon
 import io.github.shoalapps.common.ui.LocalisedText as Text
@@ -58,7 +61,6 @@ internal fun NotificationGroupRow(group: NotificationGroup, nav: Nav) {
     val authors = group.authors
     val prefs by Graph.store.moderation.collectAsState()
     val words = remember(n, prefs) { NotificationRules.words(n, prefs) }
-    val background = if (group.read) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
     fun open() {
         val post = NotificationRules.opens(n)
         val me = Graph.store.session.value?.did
@@ -69,15 +71,35 @@ internal fun NotificationGroupRow(group: NotificationGroup, nav: Nav) {
             else -> nav.profile(n.author.did)
         }
     }
+    val who = AppLanguage.text(NotificationRules.who(authors))
+    NoticeLayout(iconFor(n.reason), authors, AppLanguage.text(NotificationRules.says(n, who)) + " · " + shortAgo(n.at), words, group.read, nav, ::open)
+}
+
+/** Something that happened on Twitter, looking like the rest. Mostly told in Twitter's own words. */
+@Composable
+internal fun TwitterNoticeRow(n: TwitterParse.Notice, nav: Nav) {
+    val says = n.says ?: AppLanguage.text(when (n.kind) {
+        "reply" -> "${n.people.first().name} replied to you"
+        "quote" -> "${n.people.first().name} quoted your post"
+        else -> "${n.people.first().name} mentioned you"
+    })
+    NoticeLayout(iconFor(n.kind), n.people, says + (n.at?.let { " · " + shortAgo(it) } ?: ""), n.post?.text?.takeIf { it.isNotBlank() }, read = true, nav) {
+        if (n.post != null) nav.post(n.post.uri) else n.people.firstOrNull()?.let { nav.profile(it.did) }
+    }
+}
+
+@Composable
+private fun NoticeLayout(icon: ImageVector, authors: List<Author>, says: String, words: String?, read: Boolean, nav: Nav, open: () -> Unit) {
+    val background = if (read) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
     Row(
         Modifier.fillMaxWidth().background(background).clickable { open() }
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Icon(iconFor(n.reason), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
             if (authors.size == 1) {
-                Avatar(n.author.avatar, 32.dp, Modifier.semantics { contentDescription = n.author.name }.clickable { nav.profile(n.author.did) })
-            } else Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
+                authors.first().let { a -> Avatar(a.avatar, 32.dp, Modifier.semantics { contentDescription = a.name }.clickable { nav.profile(a.did) }) }
+            } else if (authors.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
                 // Overlapping, each ringed in the row's own colour. The sentence below names them.
                 authors.take(6).forEach { author ->
                     Box(Modifier.size(36.dp).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
@@ -85,19 +107,18 @@ internal fun NotificationGroupRow(group: NotificationGroup, nav: Nav) {
                     }
                 }
             }
-            val who = AppLanguage.text(NotificationRules.who(authors))
             Text(
-                AppLanguage.text(NotificationRules.says(n, who)) + " · " + shortAgo(n.at),
+                says,
                 localise = false,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (group.read) null else FontWeight.SemiBold,
+                fontWeight = if (read) null else FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 6.dp),
             )
             words?.let {
                 Text(it, localise = false, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (!group.read) {
+        if (!read) {
             val unread = AppLanguage.text("Unread")
             Box(Modifier.padding(start = 8.dp, top = 6.dp).size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).semantics { contentDescription = unread })
         }

@@ -15,6 +15,12 @@ import java.util.Locale
  * of the app can tell them from Bluesky's.
  */
 object TwitterParse {
+    /**
+     * Something that happened to you on Twitter. [says] is Twitter's own sentence about it; it's missing
+     * for a reply, mention or quote, which is [post] itself.
+     */
+    data class Notice(val id: String, val kind: String, val people: List<Author>, val says: String?, val post: Post?, val at: Instant?)
+
     /** X has no public client source; these shapes are observations of its website, not a stable API. */
     var unknownType: (String) -> Unit = {}
 
@@ -54,6 +60,79 @@ object TwitterParse {
         val cursor = entries.firstOrNull { it.obj("content")?.str("cursorType") == "Bottom" }?.obj("content")?.str("value")
         return Page(items, cursor)
     }
+
+    /**
+     * Your notifications, or null if this isn't a list of them. The website has had two shapes: a
+     * timeline like any other, and an older one that keeps people, posts and notices in tables.
+     */
+    fun notices(root: JsonObject): Page<Notice>? {
+        observeTypes(root)
+        val tables = root.obj("globalObjects")
+        val steps = instructions(root)
+        val entries = steps.flatMap { (it.obj("addEntries") ?: it).arr("entries") }
+        if (entries.isEmpty() && tables == null && steps.none { it.str("type") != null }) return null
+        val found = entries.mapNotNull { e -> runCatching { if (tables == null) notice(e) else oldNotice(e, tables) }.getOrNull() }
+        val cursor = entries.firstNotNullOfOrNull { e ->
+            val c = e.obj("content").let { it.obj("operation").obj("cursor") ?: it as? JsonObject }
+            c?.str("value")?.takeIf { c.str("cursorType") == "Bottom" }
+        }
+        return Page(found, cursor)
+    }
+
+    private fun notice(entry: JsonObject): Notice? {
+        val id = entry.str("entryId") ?: return null
+        val item = entry.obj("content")?.obj("itemContent") ?: return null
+        item.obj("tweet_results")?.let { return fromPost(id, tweet(it.obj("result"))) }
+        val template = item.obj("template")
+        return Notice(
+            id, kind(item.str("notification_icon")),
+            people = template?.arr("from_users").orEmpty().mapNotNull { author(it.obj("user_results")?.obj("result")) },
+            says = item.obj("rich_message")?.str("text")?.takeIf { it.isNotBlank() } ?: return null,
+            post = template?.arr("target_objects").orEmpty().firstNotNullOfOrNull { tweet(it.obj("tweet_results")?.obj("result")) },
+            at = moment(item["timestamp_ms"]),
+        )
+    }
+
+    private fun oldNotice(entry: JsonObject, tables: JsonObject): Notice? {
+        val id = entry.str("entryId") ?: return null
+        val content = entry.obj("content")?.obj("item")?.obj("content") ?: return null
+        fun person(n: String?): JsonObject? = n?.let { tables.obj("users")?.obj(it) }?.let { JsonObject(mapOf("rest_id" to JsonPrimitive(n), "legacy" to it)) }
+        fun post(n: String?): Post? {
+            val t = n?.let { tables.obj("tweets")?.obj(it) } ?: return null
+            val writer = person(t.str("user_id_str")) ?: return null
+            return tweet(JsonObject(mapOf("rest_id" to JsonPrimitive(n), "legacy" to t, "core" to JsonObject(mapOf("user_results" to JsonObject(mapOf("result" to writer)))))))
+        }
+        content.obj("tweet")?.let { return fromPost(id, post(it.str("id"))) }
+        val n = content.obj("notification")?.str("id")?.let { tables.obj("notifications")?.obj(it) } ?: return null
+        val template = n.obj("template")?.obj("aggregateUserActionsV1")
+        return Notice(
+            id, kind(n.obj("icon")?.str("id")),
+            people = template?.arr("fromUsers").orEmpty().mapNotNull { author(person(it.obj("user")?.str("id"))) },
+            says = n.obj("message")?.str("text")?.takeIf { it.isNotBlank() } ?: return null,
+            post = template?.arr("targetObjects").orEmpty().firstNotNullOfOrNull { post(it.obj("tweet")?.str("id")) },
+            at = moment(n["timestampMs"]),
+        )
+    }
+
+    private fun fromPost(id: String, post: Post?): Notice? = post?.let {
+        Notice(id, if (it.replyRoot != null) "reply" else if (it.quote != null) "quote" else "mention", listOf(it.author), null, it, it.createdAt)
+    }
+
+    private fun kind(icon: String?) = when {
+        icon == null -> "other"
+        "heart" in icon -> "like"
+        "retweet" in icon -> "repost"
+        "person" in icon -> "follow"
+        else -> "other"
+    }
+
+    /** A time as milliseconds or as a written date; Twitter has used both under the same name. */
+    private fun moment(e: JsonElement?): Instant? = (e as? JsonPrimitive)?.content?.let { s ->
+        s.toLongOrNull()?.let(Instant::ofEpochMilli) ?: runCatching { Instant.parse(s) }.getOrNull()
+    }
+
+    /** How many notifications the website says are waiting. */
+    fun unread(root: JsonObject): Int? = root.int("ntab_unread_count")
 
     /** A post and its replies, from a post's page. */
     fun thread(root: JsonObject, focusId: String): Thread? {

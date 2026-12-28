@@ -110,7 +110,7 @@ object Graph {
     fun pullManagerAccounts() {
         val s = ManagerAccounts.read(app) ?: return
         if (!ManagerAccounts.changed(app, s)) return
-        s.cookies["x"]?.let { ManagerAccounts.applyCookies("https://x.com", it) }
+        s.cookies["x"]?.let { ManagerAccounts.applyCookies("https://x.com", it); io.github.shoalapps.blobfish.ui.XAccounts.foundCookies() }
         val handle = s.blueskyHandle
         val password = s.blueskyAppPassword
         // Only an account not already on this phone is signed in, so the one in use isn't swapped.

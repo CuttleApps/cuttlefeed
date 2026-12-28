@@ -148,9 +148,19 @@ private fun <T> ChoiceMenu(label: String, choices: List<Pair<T, String>>, select
 private val LemmyAccount.label get() = if (signedIn) "$name@$host" else host
 
 /** Uses another of your Lemmy accounts, and clears the last one's notifications, which only made sense there. */
-private fun switchLemmy(context: Context, to: LemmyAccount) {
+internal fun switchLemmy(context: Context, to: LemmyAccount) {
     Graph.store.setLemmy(to)
     io.github.shoalapps.blobfish.Alerts.clearLemmy(context)
+}
+
+/** Signs a Lemmy account out. Another takes over if it was in use, or else you keep reading from its server without one. */
+internal fun signOutLemmy(context: Context, account: LemmyAccount) {
+    if (Graph.store.lemmy.value?.same(account) == true) {
+        Graph.store.setLemmy(Graph.store.otherLemmy.value.firstOrNull() ?: LemmyAccount(account.server), leaving = true)
+        io.github.shoalapps.blobfish.Alerts.clearLemmy(context)
+    } else Graph.store.forgetLemmy(account)
+    // The server is told too, so the old token stops working; if it can't be reached, it's still gone from here.
+    Graph.scope.launch { runCatching { Graph.lemmy.signOut(account) } }
 }
 
 /** Switches between your Lemmy accounts. Only there once you have more than one. */
@@ -678,12 +688,7 @@ internal fun LemmyManage(nav: Nav) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text(if (account.signedIn) "Signed in as ${account.name} on ${account.host}" else "Reading from ${account.host} without an account", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        if (account.signedIn) OutlinedButton(onClick = {
-                            Graph.store.setLemmy(others.firstOrNull() ?: LemmyAccount(account.server), leaving = true)
-                            io.github.shoalapps.blobfish.Alerts.clearLemmy(context)
-                            // The server is told too, so the old token stops working; if it can't be reached, it's still gone from here.
-                            Graph.scope.launch { runCatching { Graph.lemmy.signOut(account) } }
-                        }) { Text("Sign out") }
+                        if (account.signedIn) OutlinedButton(onClick = { signOutLemmy(context, account) }) { Text("Sign out") }
                         else Button(onClick = { signInTo = account.server }) { Text("Sign in") }
                         TextButton(onClick = { changing = true }) { Text("Change server") }
                         // With other accounts to go to, signing out of them comes first.

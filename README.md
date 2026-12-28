@@ -3,7 +3,7 @@
   <img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/butterflyfish.svg" alt="CuttleFeed" width="100%">
 </picture></a>
 
-CuttleFeed is an Android app for Bluesky, RSS feeds, podcasts and Lemmy, with a tab for X. It's one of the
+CuttleFeed is an Android app for Bluesky, Twitter (X), RSS feeds, podcasts and Lemmy. It's one of the
 [Cuttle Apps](https://shoalapps.github.io), and it used to be called Butterflyfish, and Blobfish before that.
 
 <p>
@@ -46,17 +46,23 @@ Home can show everything together, newest first, or one source at a time.
 - Browse any server without an account, or sign in to post, vote, save, reply and report
 - Replies to you show in Notifications
 
+### Twitter (X)
+
+- For you and Following on Home, search, notifications, profiles and threads, in the same screens as Bluesky's
+- Like, repost, follow and write posts. Replies, pictures and polls have to be sent on Twitter itself for now
+- Several accounts, signed in on Twitter's own page
+
+X has no public API for this, so the app reads what X's website sends it. It can break when X changes something.
+
 ### Everything else
 
 - Videos play at the sharpest size your screen can show, and the next one loads ahead
 - Several accounts, a pitch black theme, a post text size, and code blocks with syntax highlighting
 - A moderation setting to show only posts labelled NSFW, which keeps your other moderation rules
 
-X has no public API for this, so the app reads what X's website sends it. It can break when X changes something.
-
 ## Privacy
 
-The app has no servers of its own. It connects to Bluesky and your data server, X if you use that tab, the sites
+The app has no servers of its own. It connects to Bluesky and your data server, X if you sign in there, the sites
 whose feeds you add, websites you link to while writing a post, the Lemmy server you choose, and Apple's podcast directory if you search for a podcast. It also asks GitHub for updates once a day.
 Your sign-ins, feeds and articles stay on your phone.
 

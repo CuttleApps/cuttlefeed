@@ -114,7 +114,7 @@ import io.github.shoalapps.blobfish.data.webUrl
 import kotlinx.coroutines.launch
 
 /** Where links inside posts lead. */
-class Nav(
+data class Nav(
     val post: (String) -> Unit,
     val profile: (String) -> Unit,
     val tag: (String) -> Unit,
@@ -151,7 +151,17 @@ class Nav(
     val message: (String) -> Unit = {},
     /** Videos to swipe through, full screen. */
     val videos: () -> Unit = {},
-)
+    /** Twitter's posts about a hashtag. */
+    val twitterTag: (String) -> Unit = {},
+    val twitterSignIn: () -> Unit = {},
+    /** Writes a post on Twitter. */
+    val twitterWrite: () -> Unit = {},
+    /** Your accounts and other sources, to switch, add or remove. */
+    val accounts: () -> Unit = {},
+) {
+    /** For Twitter's posts and people: hashtags stay on Twitter. */
+    fun onTwitter() = copy(tag = twitterTag)
+}
 
 fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
