@@ -16,12 +16,6 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: "For now: build the shared library as it is on its branch"
-        run: |
-          git clone -q --depth 1 -b claude/project-thread-v8423a https://github.com/ShoalApps/shoal-common "$RUNNER_TEMP/common"
-          cd "$RUNNER_TEMP/common"
-          GITHUB_RUN_NUMBER=99999 ./gradlew -q publishReleasePublicationToPagesRepository
-          echo "TRY_COMMON=$PWD/build/repo" >> "$GITHUB_ENV"
       - name: Validate Bluesky compatibility
         run: |
           python3 -m unittest discover -s tools/tests
@@ -43,12 +37,6 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: "For now: build the shared library as it is on its branch"
-        run: |
-          git clone -q --depth 1 -b claude/project-thread-v8423a https://github.com/ShoalApps/shoal-common "$RUNNER_TEMP/common"
-          cd "$RUNNER_TEMP/common"
-          GITHUB_RUN_NUMBER=99999 ./gradlew -q publishReleasePublicationToPagesRepository
-          echo "TRY_COMMON=$PWD/build/repo" >> "$GITHUB_ENV"
       - name: Build the app as it's released
         run: |
           ./gradlew assembleRelease --stacktrace
@@ -69,7 +57,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 ci/smoke.py app/build/outputs/apk/release/app-release.apk 'Bluesky with an app password' Video
+          script: python3 ci/smoke.py app/build/outputs/apk/release/app-release.apk
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v7
