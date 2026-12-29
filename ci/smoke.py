@@ -3,7 +3,7 @@
 Runs the app on an Android emulator the way it's released, with unused code taken out, and fails if
 something that should work doesn't: both ways of signing in, reading, liking, video, RSS and Lemmy. It talks
 to ci/pretend_servers.py, so no account is needed and nothing depends on anyone's server being up.
-Usage: python3 ci/smoke.py app-release.apk
+Usage: python3 ci/smoke.py app-release.apk [only these sections, by name]
 """
 import os
 import re
@@ -13,6 +13,7 @@ import time
 import xml.etree.ElementTree as ET
 
 import pretend_servers
+import pretend_twitter
 
 PKG = "io.github.shoalapps.blobfish"
 HOST = "10.0.2.2:8443"  # this computer, as the emulator sees it
@@ -157,7 +158,7 @@ def launch(link=None):
 def trust_this_computer():
     """Makes a certificate for the pretend servers and has the emulator trust it."""
     sh("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", "/tmp/smoke.key", "-out", "/tmp/smoke.pem",
-       "-subj", "/CN=CuttleFeed smoke test", "-addext", "subjectAltName=IP:10.0.2.2", ok=True)
+       "-subj", "/CN=CuttleFeed smoke test", "-addext", "subjectAltName=IP:10.0.2.2," + ",".join(f"DNS:{h}" for h in pretend_twitter.HOSTS), ok=True)
     name = sh("openssl", "x509", "-subject_hash_old", "-noout", "-in", "/tmp/smoke.pem", ok=True).split()[0] + ".0"
     sh("adb", "root")
     sh("adb", "wait-for-device")
@@ -166,6 +167,23 @@ def trust_this_computer():
     # The system folder can't be written to, so a copy with one more certificate goes on top of it.
     print(adb(f"mkdir -p /data/local/tmp/certs && cp {CERTS}/* /data/local/tmp/certs/ && mount -t tmpfs tmpfs {CERTS} && "
               f"cp /data/local/tmp/certs/* /data/local/tmp/{name} {CERTS}/ && chmod 644 {CERTS}/* && chcon u:object_r:system_file:s0 {CERTS} {CERTS}/* && ls {CERTS} | wc -l", ok=True))
+
+
+def pretend_to_be_twitter():
+    """Has the emulator look for Twitter's website on this computer, on the port websites use."""
+    if os.geteuid():
+        sh("sudo", "-n", "sysctl", "-w", "net.ipv4.ip_unprivileged_port_start=443", ok=True)
+    pretend_servers.start(443, "/tmp/smoke.pem", "/tmp/smoke.key")
+    with open("/tmp/smoke-hosts", "w") as f:
+        f.write("127.0.0.1 localhost\n::1 ip6-localhost\n" + "".join(f"10.0.2.2 {h}\n" for h in pretend_twitter.HOSTS))
+    sh("adb", "push", "/tmp/smoke-hosts", "/data/local/tmp/hosts", ok=True)
+    print(adb("chmod 644 /data/local/tmp/hosts && chcon u:object_r:system_file:s0 /data/local/tmp/hosts && mount -o bind /data/local/tmp/hosts /system/etc/hosts", ok=True))
+    # Right after starting, the phone isn't connected to anything yet.
+    for _ in range(30):
+        if "1 received" in adb("ping -c 1 -W 2 x.com"):
+            return
+        time.sleep(3)
+    raise SystemExit("The emulator can't find the pretend Twitter")
 
 
 def choose_server():
@@ -410,7 +428,7 @@ def share():
     address = f"content://media/external/images/media/{number}"
     print(adb(f"su shell am start -W -n {PKG}/.MainActivity -a android.intent.action.SEND -d {address} -t image/png --grant-read-uri-permission --eu android.intent.extra.STREAM {address}"))
     see("+ALT")
-    see("1/4")
+    see("1/10")
     shot("shared-picture")
     tap("Post", exact=True)
     asked("the post with the picture", lambda m, p, b: p.endswith("Record") and b.get("collection") == "app.bsky.feed.post" and len(b["record"].get("embed", {}).get("images", [])) == 1)
@@ -816,8 +834,11 @@ def lemmy_care():
     shot("lemmy-comment-menu")
     tap("Edit", exact=True)
     see("Edit your comment")
+    # On a slow emulator the field may not have the cursor yet, and going to the end would be lost.
+    tap("Something I said")
     time.sleep(1)
     adb("input keyevent KEYCODE_MOVE_END")
+    time.sleep(1)
     adb("input text %stwice")
     tap("Save")
     asked("the changed comment", lambda m, p, b: m == "PUT" and p == "/api/v3/comment" and b == {"comment_id": 75, "content": "Something I said twice"})
@@ -1015,6 +1036,20 @@ def up_next():
     tap("Close", exact=True)
 
 
+def edited():
+    """A post that was changed says so, and shows what it said before."""
+    adb(f"am force-stop {PKG}")
+    launch()
+    # Home opens where it was left, which was RSS.
+    tap("Bluesky")
+    see("Edited", exact=True)
+    tap("Hello from the pretend server")
+    tap("Edited ", exact=False)
+    see("Edits", exact=True)
+    see("spelled wrong")
+    shot("edits")
+
+
 def new_episodes():
     """A podcast's new episode is on the phone without anyone tapping Download."""
     adb(f"am force-stop {PKG}")
@@ -1037,10 +1072,78 @@ def new_episodes():
     shot("new-episode-here")
 
 
+def twitter():
+    """Signs in to a pretend x.com from the accounts menu and finds Twitter in each of the app's own tabs."""
+    adb(f"am force-stop {PKG}")
+    launch("blobfish://you")
+    tap("Switch account")
+    see("Accounts and sources")
+    shot("accounts")
+    tap("Sign in: Twitter")
+    see("Sign in to Twitter")
+    asked("Twitter's sign-in page", lambda m, p, b: p == "/home", seconds=60)
+    time.sleep(3)
+    # The page is one big button.
+    until("The tide pools", lambda: adb("input tap 540 1300"), seconds=25)
+    see("The tide pools")
+    # Its two, and whatever else is waiting by now.
+    see(" unread")
+    shot("twitter-home")
+    tap("Following")
+    see("From someone you follow, 1", exact=True)
+    see("From someone you follow, 9", exact=True, scroll=True, seconds=60)
+    tap("From someone you follow, 9")
+    see("A reply on Twitter")
+    shot("twitter-post")
+    tap("Like")
+    asked("a like on Twitter", lambda m, p, b: p.startswith("/pressed/like/"), seconds=40)
+    adb("input keyevent KEYCODE_BACK")
+    # Its website has left the list since, and has to find its way back.
+    see("From someone you follow, 17", exact=True, scroll=True, seconds=90)
+    launch("blobfish://notifications")
+    see("Sam Sepia and Kim Kelp liked your post", seconds=60)
+    see("Kim Kelp replied to you")
+    shot("twitter-notifications")
+    launch("blobfish://you")
+    see("All about Tess Tester", seconds=60)
+    see("My own post on Twitter")
+    shot("twitter-you")
+    tap("Search")
+    until("cuttlefish", lambda: write("Search your sources", "cuttlefish"))
+    adb("input keyevent KEYCODE_ENTER")
+    tap("Twitter")
+    see("Found this by searching", seconds=60)
+    shot("twitter-search")
+    adb(f"am force-stop {PKG}")
+    launch()
+    see("The tide pools", seconds=60)
+    tap("New post")
+    until("Hello", lambda: write("What's happening?", "Hello"))
+    tap("Post")
+    asked("a post on Twitter", lambda m, p, b: p == "/posted", seconds=60)
+    tap("All")
+    # Whatever is quicker shows first; Twitter joins once its website has started, at the top as it's the newest here.
+    see("From someone you follow", seconds=90)
+    shot("all-with-twitter")
+    launch("blobfish://you")
+    tap("Switch account")
+    see("@cuttle_tess")
+    shot("accounts-with-twitter")
+    tap("More options for Tess Tester")
+    tap("Sign out")
+    see("Sign in: Twitter")
+    adb("input keyevent KEYCODE_BACK")
+    launch()
+    tap("Home")
+    tap("Bluesky")
+    see("Hello from the pretend server", scroll=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     trust_this_computer()
     pretend_servers.start(8443, "/tmp/smoke.pem", "/tmp/smoke.key")
+    pretend_to_be_twitter()
     print(sh("adb", "install", "-r", "-g", sys.argv[1], timeout=240, ok=True))
     adb("settings put secure show_ime_with_hard_keyboard 0")
     adb("svc power stayon true")
@@ -1051,6 +1154,7 @@ def main():
     settle()
     failures = []
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
+    only = sys.argv[2:]
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
                                ("Video", video, False), ("Clearing notifications", notifications_clear, False),
                                ("Swiping through videos", videos, False), ("Posting a video", post_video, False),
@@ -1063,13 +1167,17 @@ def main():
                                ("Writing on Lemmy", lemmy_write, False),
                                ("Your own things on Lemmy", lemmy_care, False),
                                ("Two Lemmy accounts", lemmy_accounts, False),
+                               ("Twitter beside the rest", twitter, False),
                                ("Phone notifications", phone_notifications, False),
                                ("Downloading outside the app", download_outside, False),
                                ("Up next", up_next, False),
                                ("New episodes by themselves", new_episodes, False),
+                               ("What a post said before", edited, False),
                                ("Pinning a post", pin, False),
                                ("Lists of people", lists, False),
                                ("A real podcast", real_podcast, False)):
+        if only and name not in only:
+            continue
         print(f"== {name}", flush=True)
         settle(60)
         sh("adb", "logcat", "-b", "crash", "-c")

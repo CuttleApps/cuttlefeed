@@ -50,9 +50,21 @@ object XAccounts {
     var generation by mutableIntStateOf(0)
         private set
 
+    /** The account that was in use when you went to add another, to go back to if you don't. */
+    private var before: String? = null
+
+    /** Signed in by Cuttle Apps, before its website has said who that is. */
+    private var found by mutableStateOf(false)
+
+    /** Whether there's a Twitter account on this phone. Doesn't start the website's engine to find out. */
+    val any get() = accounts.isNotEmpty() || XIdentity.author != null || found
+
+    fun foundCookies() { found = true; prefs.edit().putBoolean("found", true).apply() }
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("x-accounts", Context.MODE_PRIVATE)
         accounts = prefs.getString("accounts", null)?.let { runCatching { json.decodeFromString<List<SavedXAccount>>(it) }.getOrNull() }.orEmpty()
+        found = prefs.getBoolean("found", false)
     }
 
     /**
@@ -89,16 +101,29 @@ object XAccounts {
     /** Keeps the current account and opens X's sign-in page for another. */
     fun startAdding() {
         saveCurrent()
+        before = XIdentity.author?.handle ?: before
         forgetPage()
         generation++
         XView.open(io.github.shoalapps.blobfish.Graph.app, "$SITE/i/flow/login")
     }
 
-    /** Signs the account in use out of this phone; the others stay. */
-    fun signOutCurrent() {
-        XIdentity.author?.handle?.let { h -> update { XAccountList.remove(it, h) } }
+    /** The sign-in page was left: back to the account from before, unless a new one was added. */
+    fun doneAdding() {
+        val back = before
+        before = null
+        if (XView.signedIn) { foundCookies(); generation++ } else if (back != null) switchTo(back)
+    }
+
+    /** Signs an account out of this phone; the others stay, and one of them takes over from the one in use. */
+    fun signOut(handle: String?) {
+        val current = XIdentity.author?.handle
+        if (handle != null) update { XAccountList.remove(it, handle) }
+        if (handle != null && current != null && !XAccountList.same(handle, current)) return
+        found = false
+        prefs.edit().remove("found").apply()
         XView.signOut()
-        generation++
+        val next = accounts.firstOrNull()
+        if (next != null) switchTo(next.handle) else { XView.wanted = false; generation++ }
     }
 
     /** Clears the page's account: its cookies and everything read with them. */

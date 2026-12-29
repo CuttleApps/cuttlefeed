@@ -82,6 +82,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -300,6 +301,7 @@ internal fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
 @Composable
 fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: () -> Unit, onFeeds: () -> Unit = {}) {
     val source = homeSource()
+    var twitterFollowing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val lemmy by Graph.store.lemmy.collectAsState()
     val session by Graph.store.session.collectAsState()
     val feedGeneration by Graph.store.feedGeneration.collectAsState()
@@ -350,7 +352,10 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
                         IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, "Search") }
                     },
                 )
-                SourceChips(source)
+                SourceChips(source, onAdd = nav.accounts)
+                if (source == HomeSource.TWITTER) androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = if (twitterFollowing) 1 else 0, edgePadding = 12.dp) {
+                    listOf("For you", "Following").forEachIndexed { i, name -> Tab(selected = twitterFollowing == (i == 1), onClick = { twitterFollowing = i == 1 }, text = { Text(name, maxLines = 1) }) }
+                }
                 if (source == HomeSource.BLUESKY && homeFeeds.size > 1) {
                     androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = tab.coerceIn(0, homeFeeds.lastIndex), edgePadding = 12.dp) {
                         homeFeeds.forEachIndexed { i, f -> Tab(selected = tab == i, onClick = { selectTab(f) }, text = { Text(f.name, localise = f.kind == "hidden", maxLines = 1) }) }
@@ -363,12 +368,14 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
                 if (hasDrafts) androidx.compose.material3.FilledTonalButton(onClick = onDrafts) { Text("Drafts") }
                 FloatingActionButton(onClick = onCompose) { Icon(Icons.Rounded.Edit, "New post") }
             }
+            if (source == HomeSource.TWITTER && XAccounts.any) FloatingActionButton(onClick = nav.twitterWrite) { Icon(Icons.Rounded.Edit, "New post") }
             if (source == HomeSource.LEMMY && lemmy?.signedIn == true) FloatingActionButton(onClick = { nav.lemmyWrite(null) }) { Icon(Icons.Rounded.Edit, "New post") }
         },
     ) { pad ->
         Box(Modifier.padding(top = pad.calculateTopPadding())) {
             when (source) {
                 HomeSource.ALL -> { AllSourcesFeed(nav); return@Box }
+                HomeSource.TWITTER -> { TwitterHome(nav, twitterFollowing); return@Box }
                 HomeSource.RSS -> { RssList(nav, tab = "home"); return@Box }
                 HomeSource.LEMMY -> { LemmyHome(nav); return@Box }
                 HomeSource.BLUESKY -> Unit
@@ -607,7 +614,7 @@ class SearchVm : ViewModel() {
 }
 
 @Composable
-fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: SearchVm = viewModel()) {
+fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, /** Whose results come first, if not Bluesky's. */ on: HomeSource? = null, vm: SearchVm = viewModel()) {
     LaunchedEffect(initial) { if (initial != null) vm.open(initial) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     // Searches you make yourself are remembered; tags and links you tap aren't.
@@ -627,8 +634,9 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
     // Without a Bluesky account posts can't be searched, so with Lemmy its communities come first.
     val rss by Graph.rss.state.collectAsState()
     LaunchedEffect(Unit) { Graph.rss.load() }
-    var tab by remember { mutableStateOf(if (signedIn) 0 else if (lemmy != null) 2 else if (rss.feeds.isNotEmpty()) 3 else 0) }
-    if (tab == 2 && lemmy == null || tab == 3 && rss.loaded && rss.feeds.isEmpty()) tab = 0
+    val twitter = twitterAdded()
+    var tab by remember { mutableStateOf(if (on == HomeSource.TWITTER) 4 else if (signedIn) 0 else if (twitter) 4 else if (lemmy != null) 2 else if (rss.feeds.isNotEmpty()) 3 else 0) }
+    if (tab == 4 && !twitter || tab == 2 && lemmy == null || tab == 3 && rss.loaded && rss.feeds.isEmpty()) tab = 0
     val listState = if (tab == 0) postListState else peopleListState
     OnTabReselected("search") {
         // The lists of communities and articles do this for themselves.
@@ -665,7 +673,7 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
                         OutlinedTextField(
                             value = vm.query,
                             onValueChange = vm::type,
-                            placeholder = { Text(if (lemmy == null) "Search Bluesky" else "Search Bluesky and Lemmy") },
+                            placeholder = { Text(if (twitter) "Search your sources" else if (lemmy == null) "Search Bluesky" else "Search Bluesky and Lemmy") },
                             trailingIcon = { if (vm.query.isNotEmpty()) IconButton(onClick = { vm.type("") }) { Icon(Icons.Rounded.Close, "Clear search") } },
                             singleLine = true,
                             shape = RoundedCornerShape(28.dp),
@@ -676,7 +684,7 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
                     },
                 )
                 if (vm.searched && !vm.typing) {
-                    val tabs = listOfNotNull(0 to "Posts", 1 to "People", (2 to "Communities").takeIf { lemmy != null }, (3 to "Articles").takeIf { rss.feeds.isNotEmpty() })
+                    val tabs = listOfNotNull(0 to "Posts", 1 to "People", (4 to XBrand.name).takeIf { twitter }, (2 to "Communities").takeIf { lemmy != null }, (3 to "Articles").takeIf { rss.feeds.isNotEmpty() })
                     val at = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0)
                     val each = @Composable { tabs.forEach { (n, label) -> Tab(selected = tab == n, onClick = { tab = n }, text = { Text(label, maxLines = 1) }) } }
                     // Four don't fit beside each other on a narrow phone.
@@ -696,6 +704,10 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
         val account = lemmy
         if (tab == 2 && account != null) {
             if (vm.searched) LemmyCommunityResults(vm.submittedQuery, account, nav, Modifier.padding(top = pad.calculateTopPadding()))
+            return@Scaffold
+        }
+        if (tab == 4) {
+            if (vm.searched) TwitterResults(vm.submittedQuery, nav, Modifier.padding(top = pad.calculateTopPadding()))
             return@Scaffold
         }
         if (tab == 3) {
@@ -773,20 +785,26 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
     var filter by remember(owner) { mutableStateOf(NotificationFilter.All) }
     // Lemmy's replies are here too once you've signed in there.
     val lemmy = Graph.store.lemmy.collectAsState().value?.takeIf { it.signedIn }
-    var choseLemmy by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(owner == null) }
-    LaunchedEffect(LemmyBadge.opening) { if (LemmyBadge.opening) { choseLemmy = true; LemmyBadge.opening = false } }
-    val onLemmy = lemmy != null && choseLemmy
+    val twitter = twitterAdded()
+    val twitterHome = homeSource() == HomeSource.TWITTER
+    var chosen by androidx.compose.runtime.saveable.rememberSaveable(twitterHome) {
+        mutableStateOf(if (twitterHome) HomeSource.TWITTER else if (owner != null) HomeSource.BLUESKY else if (lemmy != null) HomeSource.LEMMY else HomeSource.TWITTER)
+    }
+    LaunchedEffect(LemmyBadge.opening) { if (LemmyBadge.opening) { chosen = HomeSource.LEMMY; LemmyBadge.opening = false } }
+    val onLemmy = lemmy != null && chosen == HomeSource.LEMMY
+    val onTwitter = twitter && chosen == HomeSource.TWITTER
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
         Column {
             TopAppBar(title = { Text("Notifications") }, actions = {
                 if (owner != null) MessagesButton(owner, nav)
             })
-            if (lemmy != null) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (lemmy != null || twitter) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 fun label(name: String, unread: Int) = if (unread > 0) "$name · $unread" else name
-                FilterChip(selected = !onLemmy, onClick = { choseLemmy = false }, label = { Text(label("Bluesky", NotificationBadge.count(owner)), localise = false) })
-                FilterChip(selected = onLemmy, onClick = { choseLemmy = true }, label = { Text(label("Lemmy", LemmyBadge.count(lemmy)), localise = false) })
+                FilterChip(selected = !onLemmy && !onTwitter, onClick = { chosen = HomeSource.BLUESKY }, label = { Text(label("Bluesky", NotificationBadge.count(owner)), localise = false) })
+                if (twitter) FilterChip(selected = onTwitter, onClick = { chosen = HomeSource.TWITTER }, label = { Text(label(XBrand.name, XBridge.unread), localise = false) })
+                if (lemmy != null) FilterChip(selected = onLemmy, onClick = { chosen = HomeSource.LEMMY }, label = { Text(label("Lemmy", LemmyBadge.count(lemmy)), localise = false) })
             }
-            if (owner != null && !onLemmy) androidx.compose.material3.PrimaryScrollableTabRow(
+            if (owner != null && !onLemmy && !onTwitter) androidx.compose.material3.PrimaryScrollableTabRow(
                 selectedTabIndex = filter.ordinal, edgePadding = 12.dp,
             ) {
                 NotificationFilter.entries.forEach { option ->
@@ -798,6 +816,8 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
         Box(Modifier.padding(top = pad.calculateTopPadding())) {
             if (lemmy != null && onLemmy) {
                 LemmyNotices(lemmy, nav)
+            } else if (onTwitter) {
+                TwitterNotices(nav)
             } else if (owner == null) {
                 Message("Sign in to see who's liked, reposted and replied to you.", "Sign in", onSignIn)
             } else {
@@ -1113,7 +1133,7 @@ private fun ProfileLinkChip(l: io.github.shoalapps.blobfish.data.ProfileLink) {
 }
 
 @Composable
-fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: (() -> Unit)? = null, onAccounts: (() -> Unit)? = null, onSaved: (() -> Unit)? = null) {
+fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: (() -> Unit)? = null, onAccounts: (() -> Unit)? = null, onSaved: (() -> Unit)? = null, /** Under the title: whose profile of yours to show. */ chips: @Composable () -> Unit = {}) {
     val generationState by Graph.store.feedGeneration.collectAsState()
     val settingsState by Graph.store.settings.collectAsState()
     val generation = generationState
@@ -1134,21 +1154,24 @@ fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: ((
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            TopAppBar(
-                title = { Text(vm.profile?.author?.name.orEmpty(), maxLines = 1) },
-                navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
-                actions = {
-                    if (onSaved != null) IconButton(onClick = onSaved) {
-                        Icon(Icons.Rounded.Bookmarks, "Saved posts")
-                    }
-                    // Your own profile: switch accounts (Bluesky or X), as in Bluesky's app.
-                    if (onAccounts != null && Graph.store.settings.collectAsState().value.showX) IconButton(onClick = onAccounts) {
-                        Icon(Icons.Rounded.SwitchAccount, "Switch account")
-                    }
-                    if (onSettings != null) IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings") }
-                    vm.profile?.let { ProfileMenu(it, nav, isMe = session?.did == it.author.did) }
-                },
-            )
+            Column {
+                TopAppBar(
+                    title = { Text(vm.profile?.author?.name.orEmpty(), maxLines = 1) },
+                    navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                    actions = {
+                        if (onSaved != null) IconButton(onClick = onSaved) {
+                            Icon(Icons.Rounded.Bookmarks, "Saved posts")
+                        }
+                        // Your own profile: your accounts, as in Bluesky's app.
+                        if (onAccounts != null) IconButton(onClick = onAccounts) {
+                            Icon(Icons.Rounded.SwitchAccount, "Switch account")
+                        }
+                        if (onSettings != null) IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings") }
+                        vm.profile?.let { ProfileMenu(it, nav, isMe = session?.did == it.author.did) }
+                    },
+                )
+                chips()
+            }
         },
     ) { pad ->
         val relations = Graph.store.moderation.collectAsState().value.relations
@@ -1177,7 +1200,7 @@ fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: ((
                 }
                 val twitter = TwitterParse.isTwitter(p.author.did)
                 ProfileHeader(p, nav, followed,
-                    isMe = if (twitter) XBridge.me.equals(p.author.handle, ignoreCase = true) else session?.did == p.author.did,
+                    isMe = if (twitter) (XBridge.me ?: XIdentity.author?.handle).equals(p.author.handle, ignoreCase = true) else session?.did == p.author.did,
                     signedIn = if (twitter) XView.signedIn else session != null,
                     onFollow = { toggleFollow(context, p.author, p.myFollow) },
                     onUnfollow = { toggleFollow(context, p.author, p.myFollow) },
@@ -1216,16 +1239,34 @@ fun MorphingAvatar(url: String?, size: androidx.compose.ui.unit.Dp) {
 fun YouScreen(nav: Nav, onSignIn: () -> Unit, onSettings: () -> Unit, onAccounts: () -> Unit = {}, onSaved: () -> Unit = {}) {
     val session by Graph.store.session.collectAsState()
     val s = session
+    val twitter = twitterAdded()
+    val twitterHome = homeSource() == HomeSource.TWITTER
+    var onTwitter by androidx.compose.runtime.saveable.rememberSaveable(twitterHome) { mutableStateOf(twitterHome || s == null) }
+    val chips = @Composable {
+        if (twitter) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !onTwitter, onClick = { onTwitter = false }, label = { Text("Bluesky") })
+            FilterChip(selected = onTwitter, onClick = { onTwitter = true }, label = { Text(XBrand.name) })
+        }
+    }
+    if (twitter && onTwitter) {
+        TwitterYou(nav, onSettings, chips)
+        return
+    }
     if (s != null) {
-        ProfileScreen(s.did, nav, onBack = null, onSettings = onSettings, onAccounts = onAccounts, onSaved = onSaved)
+        ProfileScreen(s.did, nav, onBack = null, onSettings = onSettings, onAccounts = onAccounts, onSaved = onSaved, chips = chips)
         return
     }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        topBar = { TopAppBar(title = {}, actions = {
-            if (Graph.store.settings.collectAsState().value.showX) IconButton(onClick = onAccounts) { Icon(Icons.Rounded.SwitchAccount, "Switch account") }
-            IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings") }
-        }) },
+        topBar = {
+            Column {
+                TopAppBar(title = {}, actions = {
+                    IconButton(onClick = onAccounts) { Icon(Icons.Rounded.SwitchAccount, "Switch account") }
+                    IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings") }
+                })
+                chips()
+            }
+        },
     ) { pad ->
         Column(
             Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).padding(32.dp),
@@ -1498,7 +1539,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             // Finish copying and saving even if Android recreates the activity during the picker result.
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 runCatching {
-                    for (uri in uris.take(4 - draft.value.pictures.size)) {
+                    for (uri in uris.take(io.github.shoalapps.blobfish.data.PostRecords.PICTURES - draft.value.pictures.size)) {
                         val picture = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             Graph.drafts.copyPicture(owner ?: "bluesky|signed-out", draft.value.replyTo, draft.value.id) {
                                 context.contentResolver.openInputStream(uri) ?: error("Couldn't open this picture")
@@ -1530,7 +1571,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             }
         }
     }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(4)) { uris -> addPictures(uris) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(io.github.shoalapps.blobfish.data.PostRecords.PICTURES)) { uris -> addPictures(uris) }
     val pickVideo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) addVideo(uri) }
     LaunchedEffect(shared) {
         if (shared == null) return@LaunchedEffect
@@ -1633,7 +1674,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             videoStep?.let { VideoProgress(it) }
             video?.let { v -> ComposerVideo(v, enabled = !busy, onDescribe = { altFor = -1 }) { draft.value = draft.value.copy(video = null); save() } }
             if (pictures.isNotEmpty()) {
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pictures.forEachIndexed { i, (uri, alt) ->
                         Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))) {
                             AsyncImage(android.net.Uri.parse(uri), alt, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -1660,13 +1701,13 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                 Text("Add another post", modifier = Modifier.padding(start = 8.dp))
             }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(enabled = !busy && draft.error == null && pictures.size < 4 && video == null, onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                IconButton(enabled = !busy && draft.error == null && pictures.size < io.github.shoalapps.blobfish.data.PostRecords.PICTURES && video == null, onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                     Icon(Icons.Rounded.Image, "Add pictures", tint = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(enabled = !busy && draft.error == null && pictures.isEmpty() && video == null, onClick = { pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly)) }) {
                     Icon(Icons.Rounded.Videocam, "Add a video", tint = MaterialTheme.colorScheme.primary)
                 }
-                if (pictures.isNotEmpty()) Text("${pictures.size}/4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (pictures.isNotEmpty()) Text("${pictures.size}/${io.github.shoalapps.blobfish.data.PostRecords.PICTURES}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // Only the start of a conversation can say who may join it.
                 if (replyTo == null) IconButton(enabled = !busy && draft.error == null, onClick = { choosingGate = true }) {
                     Icon(if (gate.open) Icons.Rounded.Public else Icons.Rounded.Lock, "Who can reply", tint = MaterialTheme.colorScheme.primary)
@@ -1734,7 +1775,7 @@ internal fun Link(title: String, body: String?, shapes: ListItemShapes, onClick:
     io.github.shoalapps.common.expressive.SettingsLink(title, body, shapes, onClick = onClick)
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () -> Unit, onAccounts: () -> Unit) {
     val context = LocalContext.current
     val store = Graph.store
     val s by store.settings.collectAsState()
@@ -1764,38 +1805,30 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                     heartIcon = Icons.Rounded.Favorite,
                 ) { openLink(context, "https://liberapay.com/ShoalApps") }
             }
-            if (s.service == "x") item(key = "x-identity") { XAccountIdentity() }
             group("Account") {
-                if (s.service == "x") {
-                    row { sh -> Link(XIdentity.author?.let { "Signed in as @${it.handle}" } ?: "${XBrand.name} account", "Sign out of this account", sh) {
-                        XAccounts.signOutCurrent()
-                        store.updateSettings { it.copy(service = "bluesky") }
-                    } }
-                } else {
-                    // Every Bluesky account on this phone: tap another to switch, tap the one in use to sign it out.
-                    val sess = session
-                    val accounts = signedInAccounts
-                    accounts.forEach { a ->
-                        val key = io.github.shoalapps.blobfish.data.AccountList.key(a)
-                        val inUse = sess != null && io.github.shoalapps.blobfish.data.AccountList.key(sess) == key
-                        row { sh ->
-                            if (inUse) Link("Signed in as @${a.handle}", "Sign out of this account", sh) { Graph.signOut(key) }
-                            else Link("@${a.handle}", "Switch to this account", sh) {
-                                Graph.switchAccount(key)
-                                toast(context, AppLanguage.translate("Switched to") + " @" + a.handle)
-                            }
+                // Every Bluesky account on this phone: tap another to switch, tap the one in use to sign it out.
+                val sess = session
+                val accounts = signedInAccounts
+                accounts.forEach { a ->
+                    val key = io.github.shoalapps.blobfish.data.AccountList.key(a)
+                    val inUse = sess != null && io.github.shoalapps.blobfish.data.AccountList.key(sess) == key
+                    row { sh ->
+                        if (inUse) Link("Signed in as @${a.handle}", "Sign out of this account", sh) { Graph.signOut(key) }
+                        else Link("@${a.handle}", "Switch to this account", sh) {
+                            Graph.switchAccount(key)
+                            toast(context, AppLanguage.translate("Switched to") + " @" + a.handle)
                         }
                     }
-                    if (accounts.isEmpty()) row { sh -> Link("Sign in to Bluesky", "Post, reply, like and see your timeline", sh, onSignIn) }
-                    else row { sh -> Link("Add another account", "Sign in to another Bluesky account; switch between them here", sh, onSignIn) }
                 }
+                if (accounts.isEmpty()) row { sh -> Link("Sign in to Bluesky", "Post, reply, like and see your timeline", sh, onSignIn) }
+                row { sh -> Link("Accounts and sources", "Switch, add or remove Bluesky, ${XBrand.name}, Lemmy and RSS", sh, onAccounts) }
             }
             item { OfflineStatus() }
             group("Offline") {
                 row { sh -> Toggle("Offline mode", "Use saved Bluesky views; account actions wait to sync", s.offlineMode, sh) { v -> store.updateSettings { it.copy(offlineMode = v) } } }
             }
             item(key = "app-language") { io.github.shoalapps.blobfish.AppLanguage.SettingsRow() }
-            if (s.service != "x") group("Notifications") {
+            group("Notifications") {
                 row { sh -> SystemNotificationsToggle(sh) }
             }
             group("Wellbeing") {
@@ -1858,18 +1891,14 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                 row { sh -> Toggle("Rich formatting", "Show code blocks and inline code in posts, like mu", s.richFormatting, sh) { v -> store.updateSettings { it.copy(richFormatting = v) } } }
             }
             group(XBrand.name) {
-                row { sh -> Toggle("Show my ${XBrand.name} account", "In the account switcher: x.com, signed in on its own page", s.showX, sh) { v -> store.updateSettings { it.copy(showX = v, service = if (!v) "bluesky" else it.service) } } }
+                row { sh -> Toggle("Show ${XBrand.name}", "On Home and in Search, Notifications and You. Turning it off keeps you signed in.", s.showX, sh) { v -> store.updateSettings { it.copy(showX = v) } } }
                 row { sh -> Toggle("Call it Twitter", "Use Twitter's name and bird instead of X's", s.twitterNames, sh) { v -> store.updateSettings { it.copy(twitterNames = v) }; XView.rebrand() } }
-                if (s.service != "x" && s.showX && io.github.shoalapps.blobfish.ui.XView.signedIn) {
-                    row { sh -> Link("Sign out of ${XBrand.name}", null, sh) { XAccounts.signOutCurrent() } }
-                }
             }
             group("Servers") {
                 row { sh -> Link("Hosting provider", if (s.server == io.github.shoalapps.blobfish.data.Settings.DEFAULT_SERVER) "Bluesky Social" else shortHost(s.server), sh) { servers = false } }
                 row { sh -> Link("AppView", if (s.appView.isBlank()) "Bluesky" else shortHost(s.appView), sh) { servers = true } }
             }
-            // Moderation is Bluesky's, and its screen lives in the Bluesky side of the app.
-            if (s.service != "x") group("Moderation") {
+            group("Moderation") {
                 row { sh -> Link("Moderation", "Content filters, muted words, hidden posts, muted accounts, replies and reposts", sh, onModeration) }
             }
             group("Updates") {

@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
@@ -171,6 +172,9 @@ private fun routeTo(link: BlueskyLink): String = when (link) {
     is BlueskyLink.Search -> "search?q=${Uri.encode(link.query)}"
 }
 
+/** Twitter's posts and people keep you on Twitter when you tap a hashtag. */
+private fun shownOn(nav: Nav, what: String?) = if (io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(Uri.decode(what.orEmpty()))) nav.onTwitter() else nav
+
 /** [afresh] shows the tab itself, rather than whatever was open on it, such as a post or a chat. */
 private fun NavHostController.goTab(route: String, afresh: Boolean = false) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -181,7 +185,7 @@ private fun NavHostController.goTab(route: String, afresh: Boolean = false) = na
 @Composable
 private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoalapps.blobfish.ui.Shared?, onSharedHandled: () -> Unit) {
     val navController = rememberNavController()
-    // Somewhere to go once CuttleFeed's own screens are showing (they aren't while on your X account).
+    // Somewhere to go once the screens are there to go to.
     var pendingRoute by remember { mutableStateOf<String?>(null) }
     val entry by navController.currentBackStackEntryAsState()
     val route = entry?.destination?.route
@@ -190,13 +194,19 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
     var replyTo by remember { mutableStateOf<Post?>(null) }
     var quoting by remember { mutableStateOf<Post?>(null) }
     var sharing by remember { mutableStateOf<io.github.shoalapps.blobfish.ui.Shared?>(null) }
+    var switching by remember { mutableStateOf(false) }
+    var writingOnTwitter by remember { mutableStateOf(false) }
+    var replyOnTwitter by remember { mutableStateOf<Post?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val nav = remember {
         Nav(
             post = { uri -> navController.navigate("post/${Uri.encode(uri)}") },
             profile = { actor -> navController.navigate("profile/${Uri.encode(actor)}") },
             tag = { tag -> navController.navigate("search?q=${Uri.encode("#$tag")}") },
-            reply = { p -> replyTo = p; quoting = null; composing = true },
+            reply = { p ->
+                if (io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(p.uri)) { replyOnTwitter = p; writingOnTwitter = true }
+                else { replyTo = p; quoting = null; composing = true }
+            },
             quote = { p ->
                 when {
                     // X posts have no Bluesky record to quote.
@@ -221,6 +231,10 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
             message = { did -> navController.navigate("chat?with=${Uri.encode(did)}") },
             videos = { navController.navigate("videos") },
             sources = { which -> navController.navigate("feeds?open=$which") },
+            twitterTag = { tag -> navController.navigate("search?q=${Uri.encode("#$tag")}&on=twitter") },
+            twitterSignIn = { navController.navigate("twittersignin") { launchSingleTop = true } },
+            twitterWrite = { replyOnTwitter = null; writingOnTwitter = true },
+            accounts = { switching = true },
         )
     }
     // bsky.app and at:// links to accounts, posts, feeds and lists open inside the app.
@@ -237,19 +251,11 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
         if (link?.scheme == "blobfish") {
             when (link.host) {
                 "compose" -> { replyTo = null; composing = true }
-                // These are Bluesky's screens, so they leave your X account if that's what is showing.
-                "notifications", "search", "you" -> {
-                    if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }
-                    pendingRoute = link.host
-                }
+                "notifications", "search", "you" -> pendingRoute = link.host
                 // From a phone notification about direct messages: all of them, or one chat.
-                "messages" -> {
-                    if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }
-                    pendingRoute = link.getQueryParameter("chat")?.let { "chat?id=${Uri.encode(it)}" } ?: "messages"
-                }
+                "messages" -> pendingRoute = link.getQueryParameter("chat")?.let { "chat?id=${Uri.encode(it)}" } ?: "messages"
                 // From a phone notification about Lemmy: all of them, or blobfish://lemmy/post/from/shown?reply=its number.
                 "lemmy" -> {
-                    if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }
                     val parts = link.pathSegments.mapNotNull { it.toLongOrNull() }
                     if (parts.size != 3) { io.github.shoalapps.blobfish.ui.LemmyBadge.opening = true; pendingRoute = "notifications" }
                     else {
@@ -262,28 +268,26 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
                 }
                 // From a phone notification about new articles: all of them, or one.
                 "rss", "article" -> {
-                    Graph.store.updateSettings { it.copy(homeSource = "rss", service = if (it.service == "x") "bluesky" else it.service) }
+                    Graph.store.updateSettings { it.copy(homeSource = "rss") }
                     pendingRoute = link.getQueryParameter("key")?.let { "article/${Uri.encode(it)}" } ?: "home"
                 }
                 // From Shoal's Accounts screen.
-                "signin" -> { Graph.store.updateSettings { it.copy(service = "bluesky") }; pendingRoute = "signin" }
-                "x" -> Graph.store.updateSettings { it.copy(showX = true, service = "x") }
+                "signin" -> pendingRoute = "signin"
+                "x" -> {
+                    Graph.store.updateSettings { it.copy(showX = true, homeSource = "twitter") }
+                    pendingRoute = if (io.github.shoalapps.blobfish.ui.XView.signedIn) "home" else "twittersignin"
+                }
             }
             onLinkHandled()
             return@LaunchedEffect
         }
         if (link == null) return@LaunchedEffect
-        BlueskyLinks.parse(link.toString())?.let {
-            // While your X account is showing, Bluesky's screens aren't there to navigate yet.
-            if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { s -> s.copy(service = "bluesky") }
-            pendingRoute = routeTo(it)
-        }
+        BlueskyLinks.parse(link.toString())?.let { pendingRoute = routeTo(it) }
         onLinkHandled()
     }
     // Something shared from another app starts a new post. One already being written stays as a draft.
     LaunchedEffect(shared) {
         if (shared == null) return@LaunchedEffect
-        if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }
         when {
             shared.empty -> io.github.shoalapps.blobfish.ui.toast(context, "CuttleFeed can't post that")
             Graph.store.session.value == null -> {
@@ -295,27 +299,14 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
         onSharedHandled()
     }
     val settings by Graph.store.settings.collectAsState()
-    LaunchedEffect(Unit) {
-        // Compose's frame clock resumes on Main, after the initial frame has been scheduled.
-        androidx.compose.runtime.withFrameNanos { }
-        androidx.compose.runtime.withFrameNanos { }
-        // Only when X is what's open: someone reading Bluesky shouldn't pay for loading x.com.
-        if (settings.service == "x" && io.github.shoalapps.blobfish.ui.XView.signedIn)
-            io.github.shoalapps.blobfish.ui.XView.get(context)
-    }
-    var switching by remember { mutableStateOf(false) }
-    if (switching) io.github.shoalapps.blobfish.ui.AccountSwitcher(onDismiss = { switching = false }, onSignInBluesky = { Graph.store.updateSettings { it.copy(service = "bluesky") }; pendingRoute = "signin" })
-    // Your X account: its website full screen, with a switcher back to Bluesky.
-    if (settings.showX && settings.service == "x") {
-        io.github.shoalapps.blobfish.ui.XAccountScreen(onSwitch = { switching = true })
-        return
-    }
+    if (switching) io.github.shoalapps.blobfish.ui.AccountSwitcher(nav, onDismiss = { switching = false }, onSignInBluesky = { navController.navigate("signin") }, onHome = { pendingRoute = "home" })
     val isTab = tabs.any { it.route == route } || route == null
     io.github.shoalapps.blobfish.ui.NotificationBadgeUpdates()
     val session by Graph.store.session.collectAsState()
     val lemmy by Graph.store.lemmy.collectAsState()
     val badgeOwner = session?.let { it.did + "|" + it.pds }
-    val unreadNotifications = io.github.shoalapps.blobfish.ui.NotificationBadge.count(badgeOwner) + io.github.shoalapps.blobfish.ui.LemmyBadge.count(lemmy)
+    val unreadNotifications = io.github.shoalapps.blobfish.ui.NotificationBadge.count(badgeOwner) + io.github.shoalapps.blobfish.ui.LemmyBadge.count(lemmy) +
+        if (settings.showX) io.github.shoalapps.blobfish.ui.XBridge.unread else 0
     fun unread(t: Tab) = if (t.route == "notifications") unreadNotifications else 0
     fun tapTab(t: Tab) {
         if (route != t.route) navController.goTab(t.route)
@@ -326,6 +317,11 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        // Twitter's website, which its posts are read from: laid out, since its lists load as they're scrolled, but
+        // invisible and behind everything. Only once something of Twitter's is asked for.
+        if (settings.showX && io.github.shoalapps.blobfish.ui.XView.wanted && route != "twittersignin") androidx.compose.runtime.key(io.github.shoalapps.blobfish.ui.XView.remade) {
+            io.github.shoalapps.blobfish.ui.XHidden(Modifier.fillMaxSize().graphicsLayer { alpha = 0f })
+        }
         Row(Modifier.fillMaxSize()) {
             if (wide) {
                 WideNavigationRail {
@@ -392,14 +388,17 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
                     composable("feed/{uri}") { e -> io.github.shoalapps.blobfish.ui.FeedPreviewScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
                     composable("drafts") { io.github.shoalapps.blobfish.ui.DraftsScreen(nav, onBack = { navController.popBackStack() }) }
                     composable("search") { SearchScreen(nav, onBack = { navController.popBackStack() }) }
-                    composable("search?q={q}") { e -> SearchScreen(nav, onBack = { navController.popBackStack() }, initial = e.arguments?.getString("q")) }
+                    composable("search?q={q}&on={on}") { e ->
+                        SearchScreen(nav, onBack = { navController.popBackStack() }, initial = e.arguments?.getString("q"), on = io.github.shoalapps.blobfish.ui.HomeSource.TWITTER.takeIf { e.arguments?.getString("on") == it.key })
+                    }
                     composable("notifications") { NotificationsScreen(nav, onSignIn = { navController.navigate("signin") }) }
-                    composable("you") { YouScreen(nav, onSignIn = { navController.navigate("signin") }, onSettings = { navController.navigate("settings") }, onAccounts = { switching = true }, onSaved = { navController.navigate("saved") }) }
-                    composable("post/{uri}") { e -> ThreadScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }) }
-                    composable("profile/{actor}") { e -> ProfileScreen(Uri.decode(e.arguments?.getString("actor").orEmpty()), nav, onBack = { navController.popBackStack() }) }
+                    composable("you") { YouScreen(nav, onSignIn = { navController.navigate("signin") }, onSettings = { navController.navigate("settings") }, onAccounts = nav.accounts, onSaved = { navController.navigate("saved") }) }
+                    composable("post/{uri}") { e -> ThreadScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), shownOn(nav, e.arguments?.getString("uri")), onBack = { navController.popBackStack() }) }
+                    composable("profile/{actor}") { e -> ProfileScreen(Uri.decode(e.arguments?.getString("actor").orEmpty()), shownOn(nav, e.arguments?.getString("actor")), onBack = { navController.popBackStack() }) }
                     // Signing in can be noticed twice; only the first may close a screen, or Home would go too and leave nothing.
                     composable("signin") { SignInScreen(onDone = { navController.popBackStack("signin", inclusive = true) }, onBack = { navController.popBackStack() }) }
-                    composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }, onModeration = { navController.navigate("moderation") }) }
+                    composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }, onModeration = { navController.navigate("moderation") }, onAccounts = nav.accounts) }
+                    composable("twittersignin") { io.github.shoalapps.blobfish.ui.TwitterSignInScreen(onDone = { navController.goTab("home", afresh = true) }, onBack = { navController.popBackStack("twittersignin", inclusive = true) }) }
                     composable("moderation") { ModerationScreen(onBack = { navController.popBackStack() }) }
                     composable("people/{kind}/{actor}") { e -> io.github.shoalapps.blobfish.ui.PeopleScreen(e.arguments?.getString("kind").orEmpty(), Uri.decode(e.arguments?.getString("actor").orEmpty()), nav, onBack = { navController.popBackStack() }) }
                     composable("saved") { io.github.shoalapps.blobfish.ui.SavedPostsScreen(nav, onBack = { navController.popBackStack() }) }
@@ -412,6 +411,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
         UpdatePrompt(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = (if (!wide && isTab) 72.dp else 16.dp) + if (io.github.shoalapps.blobfish.ui.Podcast.key != null) 56.dp else 0.dp))
     }
     if (composing) androidx.compose.runtime.key(sharing) { Composer(replyTo, nav, quote = quoting, shared = sharing) { composing = false; replyTo = null; quoting = null; sharing = null } }
+    if (writingOnTwitter) io.github.shoalapps.blobfish.ui.TwitterComposer(replyOnTwitter) { writingOnTwitter = false; replyOnTwitter = null }
 }
 
 @Composable

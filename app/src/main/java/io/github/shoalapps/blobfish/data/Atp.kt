@@ -96,6 +96,9 @@ data class Post(
     val myLike: String?,
     val myRepost: String?,
     val replyRoot: Ref?,
+    /** When it was last changed, if it was. */
+    @kotlinx.serialization.Serializable(with = FeedInstantSerializer::class)
+    val editedAt: Instant? = null,
     /** Moderation labels on the post itself. */
     val labels: List<String> = emptyList(),
     /** Hashtags, from the text and the post's extra tags; muted words check these. */

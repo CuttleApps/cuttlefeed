@@ -47,15 +47,3 @@ object XIdentity {
 
     @Synchronized fun clear() { author = null; prefs.edit().clear().apply() }
 }
-
-@androidx.compose.runtime.Composable
-fun XAccountIdentity() {
-    val me = XIdentity.author
-    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        AccountAvatar(me?.avatar, bluesky = false, size = androidx.compose.ui.unit.Dp(40f))
-        androidx.compose.foundation.layout.Column {
-            io.github.shoalapps.common.ui.LocalisedText(me?.name ?: "X account", localise = false)
-            io.github.shoalapps.common.ui.LocalisedText(me?.let { "@${it.handle}" } ?: "Account details not available yet", localise = false)
-        }
-    }
-}

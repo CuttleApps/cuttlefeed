@@ -1,220 +1,212 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package io.github.shoalapps.blobfish.ui
 
-import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwitchAccount
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import io.github.shoalapps.common.ui.LocalisedIcon as Icon
+import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import io.github.shoalapps.common.ui.LocalisedText as Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
+import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.Post
 import io.github.shoalapps.blobfish.data.TwitterParse
+import io.github.shoalapps.common.ui.LocalisedIcon as Icon
+import io.github.shoalapps.common.ui.LocalisedText as Text
 import kotlinx.coroutines.launch
 
-/**
- * Your Twitter account in CuttleFeed's own layout: Home ("For you" and "Following"), Search and
- * You, with posts and profiles opening in the same screens as Bluesky's.
+/*
+ * Twitter's part of each tab. It has no screens of its own: Home, Search, Notifications and You show
+ * these in place, and posts and profiles open in the same screens as Bluesky's.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+
+/** Whether Twitter is one of your sources. */
 @Composable
-fun TwitterRoot(onSwitch: () -> Unit) {
-    val nav = rememberNavController()
-    val route = nav.currentBackStackEntryAsState().value?.destination?.route
-    var replyTo by remember { mutableStateOf<Post?>(null) }
-    var composing by remember { mutableStateOf(false) }
-    val links = remember(nav) {
-        Nav(
-            post = { uri -> nav.navigate("post/" + Uri.encode(uri)) },
-            profile = { did -> nav.navigate("profile/" + Uri.encode(did)) },
-            tag = { t -> nav.navigate("search?q=" + Uri.encode("#$t")) },
-            reply = { p -> replyTo = p; composing = true },
-        )
-    }
-    val tabs = listOf(Triple("home", "Home", Icons.Rounded.Home to Icons.Outlined.Home), Triple("search", "Search", Icons.Rounded.Search to Icons.Outlined.Search), Triple("you", "You", Icons.Rounded.AccountCircle to Icons.Outlined.AccountCircle))
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            if (route == null || tabs.any { it.first == route }) NavigationBar {
-                tabs.forEach { (r, label, icons) ->
-                    NavigationBarItem(
-                        selected = route == r || (route == null && r == "home"),
-                        onClick = { nav.navigate(r) { popUpTo("home"); launchSingleTop = true } },
-                        icon = { if (r == "you") AccountAvatar(XIdentity.author?.avatar, false, 26.dp) else Icon(if (route == r) icons.first else icons.second, null) }, label = { Text(label) },
-                    )
-                }
-            }
-        },
-        floatingActionButton = { if (route == null || route == "home") FloatingActionButton(onClick = { replyTo = null; composing = true }) { Icon(Icons.Rounded.Edit, "New post") } },
-    ) { pad ->
-        NavHost(nav, startDestination = "home", modifier = Modifier.padding(bottom = pad.calculateBottomPadding()).background(MaterialTheme.colorScheme.surface)) {
-            composable("home") { TwitterHome(links, onSwitch) }
-            composable("search") { TwitterSearch(links, null) }
-            composable("search?q={q}") { e -> TwitterSearch(links, e.arguments?.getString("q")) }
-            composable("you") {
-                // null: still looking; "": couldn't tell who you are.
-                val me by produceState<String?>(null) { value = XBridge.myHandle() ?: "" }
-                when (val h = me) {
-                    null -> Box(Modifier.fillMaxSize().statusBarsPadding()) { CenterLoading() }
-                    "" -> Box(Modifier.statusBarsPadding()) { Message("Couldn't load your ${XBrand.name} profile") }
-                    else -> ProfileScreen(TwitterParse.PREFIX + "@" + h, links, onBack = null, onAccounts = onSwitch)
-                }
-            }
-            composable("post/{uri}") { e -> ThreadScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), links, onBack = { nav.popBackStack() }) }
-            composable("profile/{actor}") { e -> ProfileScreen(Uri.decode(e.arguments?.getString("actor").orEmpty()), links, onBack = { nav.popBackStack() }) }
-        }
-    }
-    if (composing) TwitterComposer(replyTo) { composing = false; replyTo = null }
+internal fun twitterAdded(): Boolean {
+    val settings by Graph.store.settings.collectAsState()
+    return settings.showX && (XAccounts.any || settings.homeSource == HomeSource.TWITTER.key)
 }
 
-/** Home: "For you" and "Following", like Twitter's own tabs. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Shows [content] once you're signed in to Twitter, starting afresh for another account; asks you to sign in until then. */
 @Composable
-private fun TwitterHome(nav: Nav, onSwitch: () -> Unit) {
-    var tab by rememberSaveable { mutableStateOf(0) }
-    var showSettings by remember { mutableStateOf(false) }
-    if (showSettings) {
-        androidx.activity.compose.BackHandler { showSettings = false }
-        SettingsScreen(onBack = { showSettings = false }, onSignIn = onSwitch, onModeration = onSwitch)
+internal fun WithTwitter(nav: Nav, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val account = XAccounts.generation
+    val signedIn = remember(account) { XView.signedIn }
+    // Loading the website holds up drawing for a moment, so the screen itself comes first.
+    var placed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        placed = true
+    }
+    androidx.compose.foundation.layout.Box(modifier) {
+        when {
+            !signedIn -> Message("Sign in to ${XBrand.name} to see this.", "Sign in", nav.twitterSignIn)
+            !placed -> CenterLoading()
+            else -> key(account) { content() }
+        }
+    }
+}
+
+/** Twitter on Home: "For you", or who you follow, newest first. */
+@Composable
+internal fun TwitterHome(nav: Nav, following: Boolean) = WithTwitter(nav) {
+    val twitter = remember(nav) { nav.onTwitter() }
+    val vm = remember(following) { XFeeds.home(following) }
+    val opened = remember(vm) { android.os.SystemClock.elapsedRealtime() }
+    LaunchedEffect(vm.items.isNotEmpty()) {
+        if (vm.items.isNotEmpty() && io.github.shoalapps.blobfish.BuildConfig.DEBUG)
+            android.util.Log.d("XTiming", "first feed visible after ${android.os.SystemClock.elapsedRealtime() - opened}ms")
+    }
+    ReadingFeedList(vm, tab = "home") { FeedRow(it, twitter) }
+}
+
+/** Posts on Twitter for a search, newest first. */
+@Composable
+internal fun TwitterResults(query: String, nav: Nav, modifier: Modifier = Modifier) = WithTwitter(nav, modifier) {
+    val twitter = remember(nav) { nav.onTwitter() }
+    val vm = viewModel(key = "x-search-${XAccounts.generation}-$query") { PagedVm { c -> XBridge.search(query, c) } }
+    key(vm) { PagedList(vm, empty = "No posts found. Try another search.", tab = "search") { FeedRow(it, twitter) } }
+}
+
+/** What happened on Twitter, as its website lists it. */
+@Composable
+internal fun TwitterNotices(nav: Nav) = WithTwitter(nav) {
+    val twitter = remember(nav) { nav.onTwitter() }
+    val context = LocalContext.current
+    val vm = viewModel(key = "x-notices-${XAccounts.generation}") { PagedVm { c -> XBridge.notifications(c) } }
+    key(vm) {
+        PagedList(vm, empty = "No notifications in this view", tab = "notifications", header = {
+            item {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+                    Text("${XBrand.name} only says what's new while it's open here, so these don't come as phone notifications.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (vm.error != null) TextButton(onClick = { openLink(context, "https://x.com/notifications") }) { Text("Open on ${XBrand.name}") }
+                }
+            }
+        }) { TwitterNoticeRow(it, twitter) }
+    }
+}
+
+/** You on Twitter: your profile, in the same screen as anyone's. */
+@Composable
+internal fun TwitterYou(nav: Nav, onSettings: () -> Unit, chips: @Composable () -> Unit) {
+    val account = XAccounts.generation
+    // null: still looking; "": couldn't tell who you are.
+    val me by produceState(XIdentity.author?.handle, account) { value = if (XView.signedIn) XBridge.myHandle().orEmpty() else null }
+    val handle = me
+    if (!handle.isNullOrEmpty()) {
+        val twitter = remember(nav) { nav.onTwitter() }
+        key(account, handle) { ProfileScreen(TwitterParse.PREFIX + "@" + handle, twitter, onBack = null, onSettings = onSettings, onAccounts = nav.accounts, chips = chips) }
         return
     }
-
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            Column(Modifier.statusBarsPadding()) {
-                TopAppBar(
-                    title = { XAccountIdentity() },
-                    actions = { IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.AccountCircle, "Settings") }; IconButton(onClick = onSwitch) { Icon(Icons.Rounded.SwitchAccount, "Switch account") } },
-                    windowInsets = WindowInsets(0),
-                )
-                PrimaryTabRow(selectedTabIndex = tab) {
-                    listOf("For you", "Following").forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
-                }
-            }
-        },
-    ) { pad ->
-        // Each tab loads only once it's opened.
-        val vm = remember(tab) { XFeeds.home(tab == 1) }
-        val opened = remember(vm) { android.os.SystemClock.elapsedRealtime() }
-        LaunchedEffect(vm.items.isNotEmpty()) {
-            if (vm.items.isNotEmpty() && io.github.shoalapps.blobfish.BuildConfig.DEBUG)
-                android.util.Log.d("XTiming", "first feed visible after ${android.os.SystemClock.elapsedRealtime() - opened}ms")
+    Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
+        Column {
+            TopAppBar(title = {}, actions = {
+                IconButton(onClick = nav.accounts) { Icon(Icons.Rounded.SwitchAccount, "Switch account") }
+                IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings") }
+            })
+            chips()
         }
-        ReadingFeedList(vm, Modifier.padding(top = pad.calculateTopPadding()), empty = "Nothing here yet") { item ->
-            PostCard(item.post, nav, repostedBy = item.repostedBy, replyTo = item.replyTo, pinned = item.pinned)
+    }) { pad ->
+        WithTwitter(nav, Modifier.padding(top = pad.calculateTopPadding())) {
+            if (handle == null) CenterLoading() else Message("Couldn't load your ${XBrand.name} profile")
         }
     }
 }
 
-/** Search, newest posts first. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Twitter's own sign-in page, with a way back. Leaving without signing in goes back to the account from before. */
 @Composable
-private fun TwitterSearch(nav: Nav, initial: String?) {
-    var query by rememberSaveable { mutableStateOf(initial.orEmpty()) }
-    var submitted by rememberSaveable { mutableStateOf(initial) }
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        OutlinedTextField(
-            query, { query = it }, Modifier.fillMaxWidth().padding(16.dp),
-            placeholder = { Text("Search ${XBrand.name}") }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            shape = androidx.compose.foundation.shape.CircleShape,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { submitted = query.trim().takeIf { it.isNotEmpty() }; keyboard?.hide() }),
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear search") } },
+internal fun TwitterSignInScreen(onDone: () -> Unit, onBack: () -> Unit) {
+    LaunchedEffect(Unit) {
+        // Signing in happens on the website, so look now and then until it's done.
+        while (!XView.signedIn) kotlinx.coroutines.delay(1000)
+        XAccounts.doneAdding()
+        Graph.store.updateSettings { it.copy(showX = true, homeSource = HomeSource.TWITTER.key) }
+        onDone()
+    }
+    fun leave() { XAccounts.doneAdding(); onBack() }
+    androidx.activity.compose.BackHandler { leave() }
+    Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
+        TopAppBar(
+            title = { Text("Sign in to ${XBrand.name}") },
+            navigationIcon = { IconButton(onClick = ::leave) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
         )
-        submitted?.let { q ->
-            val vm = viewModel(key = "x-search-$q") { PagedVm { c -> XBridge.search(q, c) } }
-            PagedList(vm, empty = "No posts found") { item -> PostCard(item.post, nav, repostedBy = item.repostedBy) }
-        } ?: Message("Search posts on ${XBrand.name}")
-    }
+    }) { pad -> XScreen(Modifier.padding(top = pad.calculateTopPadding()).imePadding()) }
 }
 
-/** A new post or reply, sent through Twitter's own composer. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A new Twitter post, in the same sheet as a Bluesky one. Replies can't be sent safely, and it says so. */
 @Composable
-private fun TwitterComposer(replyTo: Post?, onDone: () -> Unit) {
+internal fun TwitterComposer(replyTo: Post?, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = { if (!busy) onDone() },
-        title = { Column { XAccountIdentity(); Text(if (replyTo != null) "Reply to @${replyTo.author.handle}" else "New post") } },
-        text = {
-            if (replyTo != null) {
-                Text("Replies are temporarily unavailable here because they may be sent as new posts. Open the original post on Twitter to reply.")
-            } else OutlinedTextField(
-                text, { if (it.length <= 280) text = it }, Modifier.fillMaxWidth(),
-                placeholder = { Text("What's happening?") }, minLines = 4,
-                supportingText = { Text("${text.length} / 280") },
-            )
-        },
-        confirmButton = {
-            androidx.compose.material3.Button(enabled = replyTo == null && text.isNotBlank() && !busy, onClick = {
-                busy = true
-                scope.launch {
-                    val ok = XBridge.compose(text.trim(), replyTo?.uri?.removePrefix(TwitterParse.PREFIX))
-                    toast(context, if (ok) "Posted" else "Couldn't post; try again")
-                    busy = false
-                    if (ok) onDone()
+    var problem by remember { mutableStateOf<String?>(null) }
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDone() }, sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { !busy || it != androidx.compose.material3.SheetValue.Hidden },
+    )) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(enabled = !busy, onClick = onDone) { Icon(Icons.Rounded.Close, "Close") }
+                Text(if (replyTo != null) "Reply to ${replyTo.author.name}" else "New post", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (replyTo == null) {
+                    Text("${LIMIT - text.length}", localise = false, color = if (text.length > LIMIT) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(enabled = text.isNotBlank() && text.length <= LIMIT && !busy, modifier = Modifier.padding(start = 12.dp), onClick = {
+                        busy = true
+                        problem = null
+                        scope.launch {
+                            val sent = XBridge.compose(text.trim(), null)
+                            busy = false
+                            if (sent) { toast(context, "Posted"); onDone() } else problem = "Couldn't post; try again"
+                        }
+                    }) { Text(if (busy) "Posting…" else "Post") }
                 }
-            }) { Text(if (busy) "Posting…" else "Post") }
-        },
-        dismissButton = {
-            androidx.compose.foundation.layout.Row {
-                if (replyTo != null) {
-                    val id = replyTo.uri.removePrefix(TwitterParse.PREFIX)
-                    androidx.compose.material3.TextButton(enabled = id.isNotEmpty() && id.all(Char::isDigit), onClick = {
-                        runCatching {
-                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://x.com/i/status/$id")))
-                        }.onSuccess { onDone() }.onFailure { toast(context, "Couldn't open Twitter") }
-                    }) { Text("Open on Twitter") }
-                }
-                androidx.compose.material3.TextButton(enabled = !busy, onClick = onDone) { Text("Cancel") }
             }
-        },
-    )
+            if (replyTo != null) {
+                val id = replyTo.uri.removePrefix(TwitterParse.PREFIX)
+                Text("CuttleFeed can't reply on ${XBrand.name} yet: its website may send a reply as a new post. You can write it on ${XBrand.name} instead.", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 12.dp))
+                Button(enabled = id.isNotEmpty() && id.all(Char::isDigit), onClick = { openLink(context, "https://x.com/i/status/$id"); onDone() }) { Text("Open on ${XBrand.name}") }
+            } else {
+                Text(XIdentity.author?.let { "@${it.handle} · ${XBrand.name}" } ?: XBrand.name, localise = false, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy, placeholder = { Text("What's happening?") }, minLines = 4)
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+                Text("Pictures and videos can't be added to ${XBrand.name} posts here yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+    }
 }
+
+private const val LIMIT = 280

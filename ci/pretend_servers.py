@@ -17,6 +17,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import pretend_twitter
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
@@ -38,7 +39,8 @@ def post(n, text, **more):
     }
 
 
-FIRST = post(1, "Hello from the pretend server")
+FIRST = post(1, "Hello from the pretend server", editedAt=NOW)
+BEFORE = {**post(1, "Hello from the pretend sever, spelled wrong"), "cid": "cid0"}
 QUOTE = post(2, "A post with a quote inside", embed={
     "$type": "app.bsky.embed.record#view",
     "record": {"$type": "app.bsky.embed.record#viewRecord", "uri": FIRST["uri"], "cid": "cid1", "author": FRIEND, "value": FIRST["record"], "indexedAt": NOW, "labels": []},
@@ -207,6 +209,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         base = "https://" + self.headers["Host"]
         seen.append((self.command, path, body))
+        if self.headers["Host"] in pretend_twitter.HOSTS:
+            return pretend_twitter.answer(self, self.command, picture)
         if path == "/feed.xml":
             return self.answer(feed(base), kind="application/rss+xml")
         if path == "/story":
@@ -303,6 +307,7 @@ class Handler(BaseHTTPRequestHandler):
             "app.bsky.feed.getFeed": {"feed": [{"post": with_video(base, 5, "The first video to swipe")}, {"post": FIRST}, {"post": with_video(base, 6, "The second video to swipe")}] if "thevids" in self.path else []},
             "app.bsky.feed.getPostThread": {"thread": {"$type": "app.bsky.feed.defs#threadViewPost", "post": FIRST, "replies": [
                 {"$type": "app.bsky.feed.defs#threadViewPost", "post": post(3, "A reply in the thread"), "replies": []}]}},
+            "app.bsky.feed.getPostVersions": {"uri": FIRST["uri"], "versions": [FIRST, BEFORE]},
             "app.bsky.actor.getPreferences": {"preferences": []},
             "app.bsky.actor.getProfile": {**TESTER, "description": "A pretend profile", "followersCount": 1, "followsCount": 2, "postsCount": 3, "viewer": {"following": "at://did:plc:tester/app.bsky.graph.follow/3"} if "friend.test" in self.path else {}, "labels": []},
             "app.bsky.notification.getUnreadCount": {"count": 0 if notices_seen else 2},

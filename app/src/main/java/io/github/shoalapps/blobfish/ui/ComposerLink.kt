@@ -49,7 +49,7 @@ class Shared(val text: String, val pictures: List<Uri>, val video: Uri?) {
                 val video = files.firstOrNull { (context.contentResolver.getType(it) ?: intent.type).orEmpty().startsWith("video/") }
                 val words = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
                     .ifEmpty { if (files.isEmpty()) intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty() else "" }
-                Shared(words.take(10_000), if (video == null) files.take(4) else emptyList(), video)
+                Shared(words.take(10_000), if (video == null) files.take(io.github.shoalapps.blobfish.data.PostRecords.PICTURES) else emptyList(), video)
             }.getOrDefault(Shared("", emptyList(), null))
         }
     }

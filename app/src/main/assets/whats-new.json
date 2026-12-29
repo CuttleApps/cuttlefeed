@@ -1,5 +1,21 @@
 [
   {
+    "title": "Twitter is a tab like the rest",
+    "body": "Choose Twitter on Home and its posts show right there, with no separate screen. It's in Search, Notifications and You too, and who you follow there joins All."
+  },
+  {
+    "title": "One menu for all your accounts",
+    "body": "Bluesky, Twitter, Lemmy and RSS now sit together. Tap Add on Home, or the switch icon on You, to add, switch or remove any of them."
+  },
+  {
+    "title": "More pictures in a post",
+    "body": "Put up to 10 pictures in one Bluesky post instead of 4."
+  },
+  {
+    "title": "See what was edited",
+    "body": "Bluesky posts that were changed now say Edited. Open one and tap Edited to read what it said before."
+  },
+  {
     "title": "Say which language you post in",
     "body": "Writing on Lemmy? Tap Language under your post to mark it, so it reaches people who read that language. Some communities only take certain ones, and you're shown just those."
   },

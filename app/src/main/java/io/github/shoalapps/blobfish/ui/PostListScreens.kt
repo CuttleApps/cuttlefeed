@@ -32,6 +32,7 @@ import io.github.shoalapps.blobfish.data.likedBy
 import io.github.shoalapps.blobfish.data.quotesOf
 import io.github.shoalapps.blobfish.data.repostedBy
 import io.github.shoalapps.blobfish.data.savedPosts
+import io.github.shoalapps.blobfish.data.versionsOf
 import io.github.shoalapps.common.ui.LocalisedIcon as Icon
 import io.github.shoalapps.common.ui.LocalisedText as Text
 
@@ -94,7 +95,7 @@ private fun SavedNote(text: String, action: String, enabled: Boolean, onAction: 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
 }
 
-/** Who liked ("likes") or reposted ("reposts") a Bluesky post, or the posts quoting it ("quotes"). */
+/** Who liked ("likes") or reposted ("reposts") a Bluesky post, the posts quoting it ("quotes"), or what it said before ("versions"). */
 @Composable
 fun EngagementScreen(kind: String, uri: String, nav: Nav, onBack: () -> Unit) {
     val session = Graph.store.session.collectAsState().value
@@ -107,7 +108,7 @@ fun EngagementScreen(kind: String, uri: String, nav: Nav, onBack: () -> Unit) {
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                title = { Text(when (kind) { "likes" -> "Liked by"; "reposts" -> "Reposted by"; else -> "Quotes" }) },
+                title = { Text(when (kind) { "likes" -> "Liked by"; "reposts" -> "Reposted by"; "versions" -> "Edits"; else -> "Quotes" }) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
             )
         },
@@ -116,6 +117,9 @@ fun EngagementScreen(kind: String, uri: String, nav: Nav, onBack: () -> Unit) {
         if (kind == "quotes") {
             val vm = viewModel(key = key) { PagedVm<Post> { cursor -> Graph.atp.quotesOf(uri, cursor) } }
             PagedList(vm, modifier, empty = "No quotes to show") { PostCard(it, nav) }
+        } else if (kind == "versions") {
+            val vm = viewModel(key = key) { PagedVm<Post> { io.github.shoalapps.blobfish.data.Page(Graph.atp.versionsOf(uri), null) } }
+            PagedList(vm, modifier, empty = "No edits to show") { PostVersion(it, nav) }
         } else {
             val vm = viewModel(key = key) {
                 PagedVm<Author> { cursor -> if (kind == "likes") Graph.atp.likedBy(uri, cursor) else Graph.atp.repostedBy(uri, cursor) }

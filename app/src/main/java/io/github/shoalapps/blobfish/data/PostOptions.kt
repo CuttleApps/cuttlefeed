@@ -66,6 +66,8 @@ data class PostGate(
 /** The JSON for a new post, apart from the network so it can be tested. */
 object PostRecords {
     const val POST = "app.bsky.feed.post"
+    /** Bluesky asks apps to stop here, though it would take more. */
+    const val PICTURES = 10
     const val APPLY_WRITES = "com.atproto.repo.applyWrites"
 
     /**
@@ -143,10 +145,13 @@ object PostRecords {
                 }
             }
         } else buildJsonObject {
-            put("\$type", "app.bsky.embed.images")
-            putJsonArray("images") {
+            // The older kind takes four, and more apps know it.
+            val many = images.size > 4
+            put("\$type", if (many) "app.bsky.embed.gallery" else "app.bsky.embed.images")
+            putJsonArray(if (many) "items" else "images") {
                 images.forEach { a ->
                     add(buildJsonObject {
+                        if (many) put("\$type", "app.bsky.embed.gallery#image")
                         put("image", a.blob)
                         put("alt", a.alt)
                         putJsonObject("aspectRatio") { put("width", a.width); put("height", a.height) }

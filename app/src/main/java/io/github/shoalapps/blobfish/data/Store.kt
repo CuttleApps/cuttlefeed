@@ -20,9 +20,9 @@ data class Settings(
     val autoUpdate: Boolean = true,
     val nsfwOnly: Boolean = false,
     val breakReminderMinutes: Int = 0,
-    /** Your X account in the account switcher (x.com, signed in on X's own login). */
+    /** Whether Twitter is among your sources. Off hides it without signing you out. */
     val showX: Boolean = true,
-    /** Which account CuttleFeed is showing: "bluesky" or "x". */
+    /** From when Twitter was a screen of its own ("x"). Only read, by [moved]. */
     val service: String = "bluesky",
     /** Call X "Twitter", with the bird, everywhere in CuttleFeed. On unless you turn it off. */
     val twitterNames: Boolean = true,
@@ -40,12 +40,15 @@ data class Settings(
     val threadSort: String = "top",
     /** Languages you've posted in lately, newest first, for the composer's list. */
     val postLanguages: List<String> = emptyList(),
-    /** What Home shows when you have more than Bluesky: "all", "bluesky", "rss" or "lemmy". */
+    /** What Home shows when you have more than Bluesky: "all", "bluesky", "twitter", "rss" or "lemmy". */
     val homeSource: String = "bluesky",
     /** What Lemmy's list shows, and in what order. */
     val lemmyListing: String = "All",
     val lemmySort: String = "Active",
 ) {
+    /** Settings from before Twitter was a tab on Home: whoever was on Twitter still is. */
+    fun moved(): Settings = if (service != "x") this else copy(service = "bluesky", homeSource = if (showX) "twitter" else homeSource)
+
     companion object {
         const val DEFAULT_SERVER = "https://bsky.social"
         const val BLUESKY_APPVIEW = "https://public.api.bsky.app"
@@ -60,7 +63,7 @@ class Store(context: Context) {
     private val prefs = context.getSharedPreferences("social", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    private val _settings = MutableStateFlow(prefs.getString("settings", null)?.let { runCatching { json.decodeFromString<Settings>(it) }.getOrNull() } ?: Settings())
+    private val _settings = MutableStateFlow(prefs.getString("settings", null)?.let { runCatching { json.decodeFromString<Settings>(it).moved() }.getOrNull() } ?: Settings())
     val settings: StateFlow<Settings> = _settings
 
     private val _session = MutableStateFlow(
@@ -142,6 +145,12 @@ class Store(context: Context) {
     private val _otherLemmy = MutableStateFlow(prefs.getString("lemmy-others", null)?.let { runCatching { json.decodeFromString<List<LemmyAccount>>(it) }.getOrNull() }.orEmpty())
     /** Your other Lemmy accounts, still signed in, to switch to. */
     val otherLemmy: StateFlow<List<LemmyAccount>> = _otherLemmy
+
+    /** Drops one of your other Lemmy accounts; the one in use stays. */
+    @Synchronized fun forgetLemmy(account: LemmyAccount) {
+        _otherLemmy.value = _otherLemmy.value.filterNot { it.same(account) }
+        prefs.edit().putString("lemmy-others", json.encodeToString(_otherLemmy.value)).apply()
+    }
 
     /** Uses [account] from now on. The one you were using stays signed in beside it, unless you're [leaving] it. */
     @Synchronized fun setLemmy(account: LemmyAccount?, leaving: Boolean = false) {
