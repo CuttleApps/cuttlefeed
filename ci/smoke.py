@@ -276,9 +276,14 @@ def video():
         time.sleep(1)
         adb("input tap 540 1200")
         see("Play", exact=True)
-        for words in ("Close", "Mute", "Speed and quality", "Turn the screen", "Forward 10 seconds"):
+        for words in ("Close", "Mute", "Speed and quality", "Turn the screen", "Forward 10 seconds", "Play on a TV"):
             see(words, exact=True)
         shot("video-paused")
+        tap("Play on a TV", exact=True)
+        see("Looking for TVs on your Wi-Fi")
+        shot("video-tvs")
+        adb("input keyevent KEYCODE_BACK")
+        see("Play", exact=True)
         adb("svc power stayon false")
         for _ in range(40):
             if not awake():
