@@ -57,6 +57,7 @@ X has no public API for this, so the app reads what X's website sends it. It can
 ### Everything else
 
 - Videos play at the sharpest size your screen can show, and the next one loads ahead
+- Videos also play on a Google Cast or AirPlay TV on the same Wi-Fi
 - Several accounts, a pitch black theme, a post text size, and code blocks with syntax highlighting
 - A moderation setting to show only posts labelled NSFW, which keeps your other moderation rules
 
