@@ -1803,7 +1803,7 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                     donateLabel = AppLanguage.text("Donate"),
                     onDonateLabel = "Donate on Liberapay",
                     heartIcon = Icons.Rounded.Favorite,
-                ) { openLink(context, "https://liberapay.com/ShoalApps") }
+                ) { openLink(context, "https://liberapay.com/CuttleApps") }
             }
             group("Account") {
                 // Every Bluesky account on this phone: tap another to switch, tap the one in use to sign it out.

@@ -1,15 +1,15 @@
-<a href="https://shoalapps.github.io/"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/butterflyfish-dark.svg">
-  <img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/butterflyfish.svg" alt="CuttleFeed" width="100%">
+<a href="https://cuttleapps.github.io/"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/CuttleApps/cuttleapps.github.io/main/assets/readme/cuttlefeed-dark.svg">
+  <img src="https://raw.githubusercontent.com/CuttleApps/cuttleapps.github.io/main/assets/readme/cuttlefeed.svg" alt="CuttleFeed" width="100%">
 </picture></a>
 
 CuttleFeed is an Android app for Bluesky, Twitter (X), RSS feeds, podcasts and Lemmy. It's one of the
-[Cuttle Apps](https://shoalapps.github.io), and it used to be called Butterflyfish, and Blobfish before that.
+[Cuttle Apps](https://cuttleapps.github.io), and it used to be called Butterflyfish, and Blobfish before that.
 
 <p>
-  <img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/shots/butterflyfish-feeds.webp" alt="Bluesky feeds to pin" width="32%">
-  <img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/shots/butterflyfish-article.webp" alt="An article from an RSS feed" width="32%">
-  <img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/shots/butterflyfish-rss.webp" alt="A list of articles in the dark theme" width="32%">
+  <img src="https://raw.githubusercontent.com/CuttleApps/cuttleapps.github.io/main/shots/butterflyfish-feeds.webp" alt="Bluesky feeds to pin" width="32%">
+  <img src="https://raw.githubusercontent.com/CuttleApps/cuttleapps.github.io/main/shots/butterflyfish-article.webp" alt="An article from an RSS feed" width="32%">
+  <img src="https://raw.githubusercontent.com/CuttleApps/cuttleapps.github.io/main/shots/butterflyfish-rss.webp" alt="A list of articles in the dark theme" width="32%">
 </p>
 
 ## Install
@@ -18,9 +18,9 @@ Download `CuttleFeed.apk` from the [latest release](../../releases/latest) and o
 
 You can also get it through [Obtainium](https://obtainium.imranr.dev):
 
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.shoalapps.blobfish%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FShoalApps%2Fcuttlefeed%22%2C%22author%22%3A%22Cuttle%20Apps%22%2C%22name%22%3A%22CuttleFeed%22%2C%22additionalSettings%22%3A%22%7B%5C%22verifyLatestTag%5C%22%3Atrue%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22build%20%5C%5C%5C%5Cd%2B%24%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ECuttleFeed%5C%5C%5C%5C.apk%24%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Afalse%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22build-%28%5C%5C%5C%5Cd%2B%29%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%220.1.%241%5C%22%7D%22%7D"><img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/obtainium.png" alt="Get CuttleFeed on Obtainium" height="48"></a>
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.shoalapps.blobfish%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FCuttleApps%2Fcuttlefeed%22%2C%22author%22%3A%22Cuttle%20Apps%22%2C%22name%22%3A%22CuttleFeed%22%2C%22additionalSettings%22%3A%22%7B%5C%22verifyLatestTag%5C%22%3Atrue%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22build%20%5C%5C%5C%5Cd%2B%24%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ECuttleFeed%5C%5C%5C%5C.apk%24%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Afalse%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22build-%28%5C%5C%5C%5Cd%2B%29%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%220.1.%241%5C%22%7D%22%7D"><img src="https://raw.githubusercontent.com/CuttleApps/cuttleapps.github.io/main/assets/readme/obtainium.png" alt="Get CuttleFeed on Obtainium" height="48"></a>
 
-The app checks for a new version once a day. [Cuttle Apps](https://github.com/ShoalApps/cuttleapps) can install updates for you.
+The app checks for a new version once a day. [Cuttle Apps](https://github.com/CuttleApps/cuttleapps) can install updates for you.
 
 ## What it does
 
@@ -98,11 +98,11 @@ The app has no AI features and doesn't send anything to an AI company.
 ## Privacy, licence and support
 
 There are no ads and no tracking. Error reports are off unless you agree to send them. The
-[privacy policy](https://shoalapps.github.io/privacy.html) lists everything the app connects to.
+[privacy policy](https://cuttleapps.github.io/privacy.html) lists everything the app connects to.
 
 CuttleFeed is free software under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
 The Android package keeps its first name so that updates still install.
 
 CuttleFeed is not affiliated with, endorsed by or sponsored by Bluesky Social PBC.
 
-If you'd like to give something, there's a [Liberapay page](https://liberapay.com/ShoalApps). It doesn't unlock anything.
+If you'd like to give something, there's a [Liberapay page](https://liberapay.com/CuttleApps). It doesn't unlock anything.
