@@ -11,6 +11,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        System.getenv("TRY_COMMON")?.let { maven(uri("file://$it")) }
         // The organisation's own address first, so builds carry on if it's renamed.
         listOfNotNull(System.getenv("GITHUB_REPOSITORY_OWNER")?.lowercase(), "shoalapps").distinct().forEach { owner ->
             maven("https://$owner.github.io/shoal-common/") {
