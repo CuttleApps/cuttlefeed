@@ -14,7 +14,7 @@ android {
         // Shoal\'s Sentry address, given to release builds by CI; blank means reports are off.
         buildConfigField("String", "SENTRY_DSN", "\"${System.getenv("SENTRY_DSN") ?: ""}\"")
         // Whoever builds the app hosts its updates, website and source (Addresses.kt).
-        buildConfigField("String", "GITHUB_OWNER", "\"${System.getenv("GITHUB_REPOSITORY_OWNER") ?: "ShoalApps"}\"")
+        buildConfigField("String", "GITHUB_OWNER", "\"${System.getenv("GITHUB_REPOSITORY_OWNER") ?: "CuttleApps"}\"")
         applicationId = "io.github.shoalapps.blobfish"
         minSdk = 26
         targetSdk = 36
