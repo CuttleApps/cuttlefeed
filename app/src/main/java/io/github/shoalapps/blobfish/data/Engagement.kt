@@ -57,6 +57,9 @@ object Engagement {
     suspend fun toggleRepost(p: Post, create: suspend () -> String, delete: suspend (String) -> Unit) = toggle(reposts, p.uri, repost(p), create, delete)
     suspend fun toggleFollow(did: String, server: String?, create: suspend () -> String, delete: suspend (String) -> Unit) = toggle(follows, did, follow(did, server), create, delete)
 
+    /** People you've just followed in one go: the record of each, by who it's of. */
+    fun followed(records: Map<String, String>) = records.forEach { (did, record) -> follows[did] = Mark(record) }
+
     /** A different account sees its own likes and follows, not these. */
     fun clear() { likes.clear(); reposts.clear(); follows.clear(); PostFlags.clear() }
 

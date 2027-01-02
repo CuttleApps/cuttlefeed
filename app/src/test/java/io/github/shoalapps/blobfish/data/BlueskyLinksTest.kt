@@ -22,6 +22,13 @@ class BlueskyLinksTest {
         assertEquals(BlueskyLink.Profile("alice.bsky.social"), open("$site/feed"))
     }
 
+    @Test fun starterPackLinksOpenThePack() {
+        val pack = BlueskyLink.StarterPack("at://alice.bsky.social/app.bsky.graph.starterpack/3k")
+        assertEquals(pack, open("https://bsky.app/starter-pack/alice.bsky.social/3k"))
+        assertEquals(pack, open("https://bsky.app/start/alice.bsky.social/3k?ref=share"))
+        assertNull(open("https://bsky.app/starter-pack/alice.bsky.social"))
+    }
+
     @Test fun encodedAccountsAreDecoded() {
         assertEquals(BlueskyLink.Feed("at://did:plc:abc/app.bsky.feed.generator/cats"), open("https://bsky.app/profile/did%3Aplc%3Aabc/feed/cats"))
     }
@@ -39,7 +46,8 @@ class BlueskyLinksTest {
         assertEquals(BlueskyLink.Feed("at://did:plc:abc/app.bsky.graph.list/one"), open("at://did:plc:abc/app.bsky.graph.list/one"))
         assertEquals(BlueskyLink.Post("at://did:plc:abc/app.bsky.feed.post/3k"), open("at://did:plc:abc/app.bsky.feed.post/3k"))
         assertEquals(BlueskyLink.Profile("alice.bsky.social"), open("at://alice.bsky.social"))
-        assertNull(open("at://did:plc:abc/app.bsky.graph.starterpack/3k"))
+        assertEquals(BlueskyLink.StarterPack("at://did:plc:abc/app.bsky.graph.starterpack/3k"), open("at://did:plc:abc/app.bsky.graph.starterpack/3k"))
+        assertNull(open("at://did:plc:abc/app.bsky.labeler.service/self"))
         assertTrue(BlueskyLinks.isList("at://did:plc:abc/app.bsky.graph.list/one"))
         assertFalse(BlueskyLinks.isList("at://did:plc:abc/app.bsky.feed.generator/one"))
     }

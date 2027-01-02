@@ -32,6 +32,7 @@ Home can show everything together, newest first, or one source at a time.
 - Post threads, up to 10 pictures with alt text, videos and link previews, and share into the app from others
 - Drafts are kept for each account and reply
 - See what an edited post said before
+- Starter packs: see who is in one and follow everyone in one go
 - Direct messages, lists, saved posts, pinned feeds, search filters, and blocking and muting
 - Hidden follows let you read someone's public posts without following them. The list stays on your phone
 

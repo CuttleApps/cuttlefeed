@@ -94,6 +94,26 @@ def a_list(owner):
             "creator": {**TESTER, "did": owner}, "indexedAt": NOW, "labels": []}
 
 
+def a_pack(basic=True):
+    pack = {"uri": "at://did:plc:friend/app.bsky.graph.starterpack/p1", "cid": "sp1", "creator": FRIEND, "indexedAt": NOW, "labels": [],
+            "record": {"$type": "app.bsky.graph.starterpack", "name": "Tide pool people", "description": "Everyone who loves a rock pool", "list": "at://did:plc:friend/app.bsky.graph.list/p1", "createdAt": NOW}}
+    if basic:
+        return {"$type": "app.bsky.graph.defs#starterPackViewBasic", **pack, "listItemCount": 3}
+    return {**pack, "feeds": [A_FEED], "listItemsSample": [], "list": {"uri": "at://did:plc:friend/app.bsky.graph.list/p1", "cid": "l9", "name": "Tide pool people", "purpose": "app.bsky.graph.defs#referencelist", "listItemCount": 3}}
+
+
+A_FEED = {"$type": "app.bsky.feed.defs#generatorView", "uri": "at://did:plc:friend/app.bsky.feed.generator/pools", "cid": "g1", "did": "did:web:example.com",
+          "creator": FRIEND, "displayName": "Rock pools", "description": "Every rock pool, newest first", "likeCount": 4, "labels": [], "viewer": {}, "indexedAt": NOW}
+
+
+def pack_people(me):
+    """Two to follow, one you follow already, and you."""
+    def person(n, name, viewer={}):
+        return {"did": f"did:plc:{n}", "handle": f"{n}.test", "displayName": name, "viewer": viewer, "labels": [], "indexedAt": NOW}
+    people = [person("wanda", "Wanda Whelk"), person("lou", "Lou Limpet"), person("barney", "Barney Nacle", {"following": f"at://{me}/app.bsky.graph.follow/b"}), {**TESTER, "did": me}]
+    return [{"uri": f"at://did:plc:friend/app.bsky.graph.listitem/p{n}", "subject": p} for n, p in enumerate(people)]
+
+
 ARTICLES = ["The first article"]  # the test adds another later
 
 
@@ -303,7 +323,7 @@ class Handler(BaseHTTPRequestHandler):
         if name.startswith("chat.bsky.convo."):
             return self.messages(name.rsplit(".", 1)[1], body)
         return self.answer({
-            "app.bsky.feed.getTimeline": {"feed": [{"post": FIRST}, {"post": QUOTE}, {"post": with_video(base)}]},
+            "app.bsky.feed.getTimeline": {"feed": [{"post": FIRST}, {"post": QUOTE}, {"post": with_video(base)}, {"post": post(11, "A post sharing a starter pack", embed={"$type": "app.bsky.embed.record#view", "record": a_pack()})}]},
             "app.bsky.feed.getFeed": {"feed": [{"post": with_video(base, 5, "The first video to swipe")}, {"post": FIRST}, {"post": with_video(base, 6, "The second video to swipe")}] if "thevids" in self.path else []},
             "app.bsky.feed.getPostThread": {"thread": {"$type": "app.bsky.feed.defs#threadViewPost", "post": FIRST, "replies": [
                 {"$type": "app.bsky.feed.defs#threadViewPost", "post": post(3, "A reply in the thread"), "replies": []}]}},
@@ -318,7 +338,11 @@ class Handler(BaseHTTPRequestHandler):
             "app.bsky.graph.getListsWithMembership": {"listsWithMembership": [
                 {"list": a_list(me), "listItem": {"uri": f"at://{me}/app.bsky.graph.listitem/7", "subject": FRIEND}}]},
             "app.bsky.graph.getLists": {"lists": [a_list(me)]},
-            "app.bsky.graph.getList": {"list": a_list(me), "items": [{"uri": f"at://{me}/app.bsky.graph.listitem/7", "subject": FRIEND}]},
+            "com.atproto.identity.resolveHandle": {"did": FRIEND["did"]},
+            "app.bsky.graph.getStarterPack": {"starterPack": a_pack(basic=False)},
+            "app.bsky.graph.getActorStarterPacks": {"starterPacks": [a_pack()]},
+            "app.bsky.unspecced.getSuggestedStarterPacks": {"starterPacks": [a_pack(basic=False)]},
+            "app.bsky.graph.getList": {"list": a_pack(basic=False)["list"], "items": pack_people(me)} if "list%2Fp1" in self.path or "list/p1" in self.path else {"list": a_list(me), "items": [{"uri": f"at://{me}/app.bsky.graph.listitem/7", "subject": FRIEND}]},
             "app.bsky.feed.getListFeed": {"feed": [{"post": FIRST}]},
             "app.bsky.feed.getAuthorFeed": {"feed": [{"post": post(9, "A post of my own", uri=f"at://{me}/app.bsky.feed.post/9", author={**TESTER, "did": me})}, {"post": FIRST}]},
             "com.atproto.repo.getRecord": {"uri": "at://did:plc:tester/app.bsky.actor.profile/self", "cid": "profile1", "value": PROFILE} if "app.bsky.actor.profile" in self.path else {},
