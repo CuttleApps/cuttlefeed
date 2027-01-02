@@ -12,9 +12,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** A feed or list, as shown before you add it. */
+/** A feed, list or starter pack, as shown before you open or add it. */
+@kotlinx.serialization.Serializable
 data class FeedInfo(
-    /** "feed" or "list" */
+    /** "feed", "list" or "pack" (a starter pack) */
     val type: String,
     val uri: String,
     val name: String,
@@ -22,7 +23,7 @@ data class FeedInfo(
     val avatar: String?,
     val creator: Author?,
     val likes: Int = 0,
-    /** Lists only. */
+    /** Lists and starter packs only. */
     val members: Int = 0,
     val labels: List<String> = emptyList(),
     /** False when Bluesky says the feed's own server isn't answering. */
@@ -48,31 +49,9 @@ data class FeedInfo(
 private suspend fun Atp.readLive(nsid: String, params: Map<String, String?> = emptyMap(), expectedOwner: String? = null) =
     call("GET", nsid, params, sendQueued = true, expectedOwner = expectedOwner)
 
-private fun Atp.parseFeed(o: JsonObject): FeedInfo? = FeedInfo(
-    type = "feed",
-    uri = o.str("uri") ?: return null,
-    name = o.str("displayName")?.takeIf { it.isNotBlank() } ?: "Feed",
-    description = o.str("description")?.trim()?.takeIf { it.isNotEmpty() },
-    avatar = o.str("avatar"),
-    creator = o["creator"].obj?.let(::parseAuthor),
-    likes = o.int("likeCount"),
-    labels = labels(o),
-)
+private fun Atp.parseFeed(o: JsonObject): FeedInfo? = parser.feed(o)
 
-internal fun Atp.parseList(o: JsonObject): FeedInfo? = FeedInfo(
-    type = "list",
-    uri = o.str("uri") ?: return null,
-    name = o.str("name")?.takeIf { it.isNotBlank() } ?: "List",
-    description = o.str("description")?.trim()?.takeIf { it.isNotEmpty() },
-    avatar = o.str("avatar"),
-    creator = o["creator"].obj?.let(::parseAuthor),
-    members = o.int("listItemCount"),
-    labels = labels(o),
-    moderation = o.str("purpose") == "app.bsky.graph.defs#modlist",
-)
-
-private fun labels(o: JsonObject) = (o["labels"] as? JsonArray).orEmpty()
-    .mapNotNull { it.obj }.filter { it["neg"].bool != true }.mapNotNull { it.str("val") }
+internal fun Atp.parseList(o: JsonObject): FeedInfo? = parser.list(o)
 
 private const val SUGGESTED = "suggested:"
 private val PERSONAL = Regex("""personali[sz]ed|(based on|from) (your|people you|accounts you|users you)\b|\byour (likes|follows|mutuals|followers|network)\b""", RegexOption.IGNORE_CASE)
@@ -100,13 +79,15 @@ internal suspend fun Atp.discoverFeeds(query: String, cursor: String?): Page<Fee
     return Page(suggested.items.filter { it.name.contains(q, true) || it.description?.contains(q, true) == true }, null)
 }
 
+/** The DID of an account named in a link, which may use its handle. */
+internal suspend fun Atp.didOf(actor: String): String = if (actor.startsWith("did:")) actor
+    else call("GET", "com.atproto.identity.resolveHandle", mapOf("handle" to actor)).str("did")
+        ?: throw AtpException(404, "Couldn't find @$actor.")
+
 /** A feed's or list's details. Links often name the account by handle, which Bluesky only looks feeds up by once it's a DID. */
 internal suspend fun Atp.feedInfo(uri: String): FeedInfo {
     val record = BlueskyLinks.record(uri) ?: throw AtpException(400, "That link doesn't lead to a feed.")
-    val did = if (record.authority.startsWith("did:")) record.authority
-        else call("GET", "com.atproto.identity.resolveHandle", mapOf("handle" to record.authority)).str("did")
-            ?: throw AtpException(404, "Couldn't find @${record.authority}.")
-    val address = record.copy(authority = did).uri
+    val address = record.copy(authority = didOf(record.authority)).uri
     if (record.collection == BlueskyLinks.LIST) {
         val o = call("GET", "app.bsky.graph.getList", mapOf("list" to address, "limit" to "1"))
         return o["list"].obj?.let(::parseList) ?: throw AtpException(404, "Couldn't find that list.")

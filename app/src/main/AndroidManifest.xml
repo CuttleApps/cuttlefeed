@@ -70,6 +70,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="bsky.app" android:pathPrefix="/profile/" />
+                <data android:scheme="https" android:host="bsky.app" android:pathPrefix="/starter-pack/" />
+                <data android:scheme="https" android:host="bsky.app" android:pathPrefix="/start/" />
             </intent-filter>
             <!-- AT Protocol addresses, which other apps use for posts, accounts, feeds and lists. -->
             <intent-filter>

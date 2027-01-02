@@ -1144,6 +1144,41 @@ def twitter():
     see("Hello from the pretend server", scroll=True)
 
 
+def packs():
+    """Opens a starter pack shared in a post, follows everyone in it, and finds it from its link, a profile and Search."""
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Home")
+    tap("Bluesky")
+    see("A post sharing a starter pack", scroll=True)
+    see("Tide pool people", scroll=True)
+    shot("pack-in-post")
+    tap("Tide pool people")
+    see("Everyone who loves a rock pool")
+    see("Rock pools")
+    see("Wanda Whelk", scroll=True)
+    shot("starter-pack")
+    tap("Follow everyone", scroll=True)
+    see("Follow 2 people?")
+    tap("Follow", exact=True)
+    def followed(b):
+        return [w["value"]["subject"] for w in b.get("writes", []) if w["$type"].endswith("#create") and w["collection"] == "app.bsky.graph.follow"]
+    asked("to follow the two others", lambda m, p, b: p.endswith("applyWrites") and followed(b) == ["did:plc:wanda", "did:plc:lou"])
+    see("Unfollow Wanda Whelk", scroll=True)
+    shot("starter-pack-followed")
+    launch("https://bsky.app/starter-pack/friend.test/p1")
+    see("Starter pack by @friend.test")
+    launch("https://bsky.app/profile/friend.test")
+    tap("More options")
+    tap("Starter packs")
+    see("Tide pool people")
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Search")
+    see("People to follow, put together by others", scroll=True)
+    shot("packs-in-search")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     trust_this_computer()
@@ -1180,6 +1215,7 @@ def main():
                                ("What a post said before", edited, False),
                                ("Pinning a post", pin, False),
                                ("Lists of people", lists, False),
+                               ("Starter packs", packs, False),
                                ("A real podcast", real_podcast, False)):
         if only and name not in only:
             continue

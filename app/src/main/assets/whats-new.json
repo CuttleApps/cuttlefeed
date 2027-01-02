@@ -1,5 +1,13 @@
 [
   {
+    "title": "Starter packs",
+    "body": "Open a Bluesky starter pack to see who's in it, and follow everyone with one tap. Search suggests a few, and someone's own packs are in the menu on their profile."
+  },
+  {
+    "title": "Shared feeds and lists show up",
+    "body": "Posts that share a feed, a list or a starter pack now show it as a card you can open, where they used to send you to Bluesky."
+  },
+  {
     "title": "Play videos on your TV",
     "body": "Open a video and tap the TV button at the top. It finds Google Cast and AirPlay TVs on your Wi-Fi, and your phone becomes the remote."
   },

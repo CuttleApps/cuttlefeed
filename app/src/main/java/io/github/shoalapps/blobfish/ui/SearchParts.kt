@@ -61,12 +61,14 @@ import androidx.compose.ui.unit.dp
 import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.Author
 import io.github.shoalapps.blobfish.data.BlueskyLink
+import io.github.shoalapps.blobfish.data.FeedInfo
 import io.github.shoalapps.blobfish.data.LocalChoices
 import io.github.shoalapps.blobfish.data.PostSearch
 import io.github.shoalapps.blobfish.data.SearchFilters
 import io.github.shoalapps.blobfish.data.SearchRange
 import io.github.shoalapps.blobfish.data.TrendingTopic
 import io.github.shoalapps.blobfish.data.suggestPeople
+import io.github.shoalapps.blobfish.data.suggestedStarterPacks
 import io.github.shoalapps.blobfish.data.trendingTopics
 import io.github.shoalapps.common.ui.LocalisedIcon as Icon
 import io.github.shoalapps.common.ui.LocalisedText as Text
@@ -86,6 +88,9 @@ internal fun SearchStart(nav: Nav, modifier: Modifier = Modifier, onSearch: (Str
         value = try { Graph.atp.trendingTopics(moderation.mutedWords.filterNot { it.expired(now) }.map { it.value }) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { emptyList() }
+    }
+    val packs by produceState(emptyList<FeedInfo>(), session?.did, settings.appView) {
+        value = try { Graph.atp.suggestedStarterPacks() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
     }
     LazyColumn(modifier.fillMaxSize().wrapContentWidth().widthIn(max = 680.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
         if (recent.isNotEmpty()) {
@@ -108,13 +113,24 @@ internal fun SearchStart(nav: Nav, modifier: Modifier = Modifier, onSearch: (Str
                     when (val link = t.link) {
                         is BlueskyLink.Search -> onSearch(link.query)
                         is BlueskyLink.Feed -> nav.feed(link.uri)
+                        is BlueskyLink.StarterPack -> nav.starterPack(link.uri)
                         is BlueskyLink.Post -> nav.post(link.uri)
                         is BlueskyLink.Profile -> nav.profile(link.actor)
                     }
                 }
             }
         }
-        if (recent.isEmpty() && topics.isEmpty()) item(key = "hint") { Message("Search for posts, people and #tags") }
+        val shown = packs.filterNot { it.hidden(moderation) }
+        if (shown.isNotEmpty()) {
+            item(key = "packs") {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)) {
+                    SearchHeading("Starter packs")
+                    Text("People to follow, put together by others", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            items(shown, key = { it.uri }) { SharedCard(it, nav, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        }
+        if (recent.isEmpty() && topics.isEmpty() && shown.isEmpty()) item(key = "hint") { Message("Search for posts, people and #tags") }
     }
 }
 

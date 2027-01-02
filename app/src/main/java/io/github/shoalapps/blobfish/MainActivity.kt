@@ -169,6 +169,7 @@ private fun routeTo(link: BlueskyLink): String = when (link) {
     is BlueskyLink.Post -> "post/${Uri.encode(link.uri)}"
     is BlueskyLink.Profile -> "profile/${Uri.encode(link.actor)}"
     is BlueskyLink.Feed -> "feed/${Uri.encode(link.uri)}"
+    is BlueskyLink.StarterPack -> "starterpack/${Uri.encode(link.uri)}"
     is BlueskyLink.Search -> "search?q=${Uri.encode(link.query)}"
 }
 
@@ -220,6 +221,8 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
             engagement = { kind, uri -> navController.navigate("engagement/$kind/${Uri.encode(uri)}") },
             search = { q -> navController.navigate("search?q=${Uri.encode(q)}") },
             feed = { uri -> navController.navigate("feed/${Uri.encode(uri)}") },
+            starterPack = { uri -> navController.navigate("starterpack/${Uri.encode(uri)}") },
+            starterPacks = { actor -> navController.navigate("starterpacks/${Uri.encode(actor)}") },
             article = { key -> navController.navigate("article/${Uri.encode(key)}") },
             rssFeed = { url -> navController.navigate("rssfeed/${Uri.encode(url)}") },
             lemmyPost = { id -> navController.navigate("lemmypost/$id") },
@@ -386,6 +389,8 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
                     }
                     composable("lemmycommunity/{name}") { e -> io.github.shoalapps.blobfish.ui.LemmyCommunityScreen(e.arguments?.getString("name").orEmpty(), nav, onBack = { navController.popBackStack() }) }
                     composable("feed/{uri}") { e -> io.github.shoalapps.blobfish.ui.FeedPreviewScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
+                    composable("starterpack/{uri}") { e -> io.github.shoalapps.blobfish.ui.StarterPackScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
+                    composable("starterpacks/{actor}") { e -> io.github.shoalapps.blobfish.ui.StarterPacksScreen(Uri.decode(e.arguments?.getString("actor").orEmpty()), nav, onBack = { navController.popBackStack() }) }
                     composable("drafts") { io.github.shoalapps.blobfish.ui.DraftsScreen(nav, onBack = { navController.popBackStack() }) }
                     composable("search") { SearchScreen(nav, onBack = { navController.popBackStack() }) }
                     composable("search?q={q}&on={on}") { e ->

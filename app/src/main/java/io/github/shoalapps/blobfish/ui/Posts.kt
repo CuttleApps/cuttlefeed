@@ -130,6 +130,10 @@ data class Nav(
     val search: (String) -> Unit = {},
     /** Previews a feed or list, by its at:// address. */
     val feed: (String) -> Unit = {},
+    /** Opens a starter pack, by its at:// address. */
+    val starterPack: (String) -> Unit = {},
+    /** The starter packs someone made. */
+    val starterPacks: (String) -> Unit = {},
     /** An RSS article, by its key. */
     val article: (String) -> Unit = {},
     /** Everything from one RSS feed, by its address. */
@@ -497,6 +501,7 @@ fun PostQuote(post: Post, nav: Nav, modifier: Modifier = Modifier) {
     }
     if (message == null) {
         post.quote?.let { QuoteCard(it, nav, modifier) }
+        post.shared?.let { SharedCard(it, nav, modifier) }
     } else {
         Surface(
             shape = RoundedCornerShape(16.dp), color = Color.Transparent,
@@ -544,6 +549,7 @@ fun QuoteCard(q: Post, nav: Nav, modifier: Modifier = Modifier) {
                 else {
                     PostMedia(q, Modifier.padding(top = 8.dp))
                     q.card?.let { LinkCardView(it, Modifier.padding(top = 8.dp)) }
+                    q.shared?.let { SharedCard(it, nav, Modifier.padding(top = 8.dp)) }
                 }
             }
         }

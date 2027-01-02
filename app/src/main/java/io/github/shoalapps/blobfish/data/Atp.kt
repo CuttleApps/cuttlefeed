@@ -116,6 +116,8 @@ data class Post(
     val embeddingDisabled: Boolean = false,
     /** It's yours, and stays at the top of your profile. */
     val pinned: Boolean = false,
+    /** The starter pack, feed or list it shares. */
+    val shared: FeedInfo? = null,
 ) {
     val hasMedia get() = images.isNotEmpty() || media.isNotEmpty() || card != null
 }

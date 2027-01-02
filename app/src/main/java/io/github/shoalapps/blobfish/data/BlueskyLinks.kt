@@ -6,6 +6,7 @@ sealed interface BlueskyLink {
     data class Post(val uri: String) : BlueskyLink
     /** A feed generator or a list; [uri] says which (see [BlueskyLinks.isList]). */
     data class Feed(val uri: String) : BlueskyLink
+    data class StarterPack(val uri: String) : BlueskyLink
     data class Search(val query: String) : BlueskyLink
 }
 
@@ -17,6 +18,7 @@ object BlueskyLinks {
     const val POST = "app.bsky.feed.post"
     const val FEED = "app.bsky.feed.generator"
     const val LIST = "app.bsky.graph.list"
+    const val PACK = "app.bsky.graph.starterpack"
 
     /** An at:// address taken apart. [authority] is a DID, or a handle in links people typed or shared. */
     data class Record(val authority: String, val collection: String, val rkey: String) {
@@ -50,6 +52,7 @@ object BlueskyLinks {
             return when (record.collection) {
                 POST -> BlueskyLink.Post(record.uri)
                 FEED, LIST -> BlueskyLink.Feed(record.uri)
+                PACK -> BlueskyLink.StarterPack(record.uri)
                 "app.bsky.actor.profile" -> BlueskyLink.Profile(record.authority)
                 else -> null
             }
@@ -66,9 +69,14 @@ object BlueskyLinks {
                     key != null && parts[2] == "post" -> BlueskyLink.Post(Record(actor, POST, key).uri)
                     key != null && parts[2] == "feed" -> BlueskyLink.Feed(Record(actor, FEED, key).uri)
                     key != null && parts[2] == "lists" -> BlueskyLink.Feed(Record(actor, LIST, key).uri)
-                    // Followers, starter packs and so on: the account is the nearest thing to open.
+                    // Followers and so on: the account is the nearest thing to open.
                     else -> BlueskyLink.Profile(actor)
                 }
+            }
+            "starter-pack", "start" -> {
+                val actor = parts.getOrNull(1)?.takeIf(::isActor) ?: return null
+                val key = parts.getOrNull(2)?.takeIf(recordKey::matches) ?: return null
+                BlueskyLink.StarterPack(Record(actor, PACK, key).uri)
             }
             "search" -> page.substringAfter('?', "").split('&').firstOrNull { it.startsWith("q=") }
                 ?.let { decode(it.removePrefix("q=").replace('+', ' ')) }?.trim()?.takeIf { it.isNotEmpty() }

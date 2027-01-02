@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
@@ -290,6 +291,11 @@ internal fun ProfileMenu(p: Profile, nav: Nav, isMe: Boolean) {
                 text = { Text("Notify me of new posts") },
                 leadingIcon = { Icon(if (bell == Bell.OFF) Icons.Rounded.NotificationsNone else Icons.Rounded.NotificationsActive, null) },
                 onClick = { open = false; ringing = true },
+            )
+            if (!twitter) DropdownMenuItem(
+                text = { Text("Starter packs") },
+                leadingIcon = { Icon(Icons.Rounded.Groups, null) },
+                onClick = { open = false; nav.starterPacks(a.did) },
             )
             if (!twitter && owner != null) DropdownMenuItem(
                 text = { Text("Add to lists") },

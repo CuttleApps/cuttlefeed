@@ -15,6 +15,8 @@ class BlueskyParse(
     /** Unavailable quotes are known variants and have their own placeholder. */
     private val quotes = setOf("app.bsky.embed.record#viewRecord", "app.bsky.embed.record#viewNotFound",
         "app.bsky.embed.record#viewBlocked", "app.bsky.embed.record#viewDetached")
+    /** What a post can share besides another post. */
+    private val shareable = setOf(PACK, "app.bsky.graph.defs#starterPackView", "app.bsky.feed.defs#generatorView", "app.bsky.graph.defs#listView")
     private val features = setOf("app.bsky.richtext.facet#link", "app.bsky.richtext.facet#mention", "app.bsky.richtext.facet#tag")
 
     private fun unsupported(record: JsonObject, embed: JsonObject?): List<String> {
@@ -26,8 +28,7 @@ class BlueskyParse(
         if (recordType != null && recordType != "app.bsky.feed.post") found += recordType
         check(embed, embeds, "Missing embed type")
         check(embed?.get("media").obj, embeds, "Missing embed type")
-        val quote = embed?.get("record").obj?.let { it["record"].obj ?: it }
-        check(quote, quotes, "Missing quoted record type")
+        check(quotedRecord(embed), quotes + shareable, "Missing quoted record type")
         (record["facets"] as? JsonArray).orEmpty().forEach { facet ->
             (facet.obj?.get("features") as? JsonArray).orEmpty().forEach {
                 if (it.obj == null) found += "Missing facet type"
@@ -121,6 +122,7 @@ class BlueskyParse(
             media = MediaParsing.bluesky(embed),
             card = card(embed),
             quote = quote(embed),
+            shared = shared(embed),
             quoteAvailability = quoteAvailability(embed),
             replyDisabled = o["viewer"].obj?.get("replyDisabled").bool == true,
             bookmarked = o["viewer"].obj?.get("bookmarked").bool == true,
@@ -170,8 +172,53 @@ class BlueskyParse(
         return LinkCard(ext.str("uri") ?: return null, ext.str("title").orEmpty(), ext.str("description").orEmpty(), ext.str("thumb"))
     }
 
+    /** With pictures as well, the quote is one level further in. A shared starter pack has a "record" of its own, which isn't that. */
     private fun quotedRecord(embed: JsonObject?): JsonObject? =
-        embed?.get("record").obj?.let { it["record"].obj ?: it }
+        embed?.get("record").obj?.let { if (it.str("\$type") in shareable) it else it["record"].obj ?: it }
+
+    private fun shared(embed: JsonObject?): FeedInfo? = quotedRecord(embed)?.let {
+        when (it.str("\$type")) {
+            "app.bsky.feed.defs#generatorView" -> feed(it)
+            "app.bsky.graph.defs#listView" -> list(it)
+            in shareable -> starterPack(it)
+            else -> null
+        }
+    }
+
+    fun feed(o: JsonObject): FeedInfo? = FeedInfo(
+        type = "feed",
+        uri = o.str("uri") ?: return null,
+        name = o.str("displayName")?.takeIf { it.isNotBlank() } ?: "Feed",
+        description = o.str("description")?.trim()?.takeIf { it.isNotEmpty() },
+        avatar = o.str("avatar"),
+        creator = o["creator"].obj?.let(::parseAuthor),
+        likes = o.int("likeCount"),
+        labels = labelsOf(o),
+    )
+
+    fun list(o: JsonObject): FeedInfo? = FeedInfo(
+        type = "list",
+        uri = o.str("uri") ?: return null,
+        name = o.str("name")?.takeIf { it.isNotBlank() } ?: "List",
+        description = o.str("description")?.trim()?.takeIf { it.isNotEmpty() },
+        avatar = o.str("avatar"),
+        creator = o["creator"].obj?.let(::parseAuthor),
+        members = o.int("listItemCount"),
+        labels = labelsOf(o),
+        moderation = o.str("purpose") == "app.bsky.graph.defs#modlist",
+    )
+
+    /** Its name is only in the record. How many people it has is beside it or, once opened, on its list. */
+    fun starterPack(o: JsonObject): FeedInfo? = FeedInfo(
+        type = "pack",
+        uri = o.str("uri") ?: return null,
+        name = o["record"].obj.str("name")?.takeIf { it.isNotBlank() } ?: "Starter pack",
+        description = o["record"].obj.str("description")?.trim()?.takeIf { it.isNotEmpty() },
+        avatar = null,
+        creator = o["creator"].obj?.let(::parseAuthor),
+        members = maxOf(o.int("listItemCount"), o["list"].obj.int("listItemCount")),
+        labels = labelsOf(o),
+    )
 
     private fun quoteAvailability(embed: JsonObject?): QuoteAvailability? = when (quotedRecord(embed).str("\$type")) {
         "app.bsky.embed.record#viewRecord" -> QuoteAvailability.AVAILABLE
@@ -200,8 +247,11 @@ class BlueskyParse(
             images = images((rec["embeds"] as? JsonArray)?.firstOrNull()?.obj),
             media = MediaParsing.bluesky((rec["embeds"] as? JsonArray)?.firstOrNull()?.obj),
             card = card((rec["embeds"] as? JsonArray)?.firstOrNull()?.obj), quote = null,
+            shared = shared(quotedEmbed),
             labels = labelsOf(rec),
             myLike = null, myRepost = null, replyRoot = null,
         )
     }
+
+    private companion object { const val PACK = "app.bsky.graph.defs#starterPackViewBasic" }
 }
